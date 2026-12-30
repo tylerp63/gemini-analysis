@@ -147,7 +147,7 @@ async function ensurePortal(
       subscription_update: {
         enabled: true,
         default_allowed_updates: ["price"],
-        // Upgrades are charged now, so the webhook can grant the difference in credits once they are paid.
+        // Upgrades are charged now, so the webhook can grant the extra credits once they are paid.
         proration_behavior: "always_invoice",
         billing_cycle_anchor: "unchanged",
         // Downgrades wait for the next period.

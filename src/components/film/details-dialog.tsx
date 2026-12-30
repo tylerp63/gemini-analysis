@@ -55,6 +55,8 @@ export function DetailsDialog({
         my_team: saved.my_team,
         my_player: saved.my_player,
       });
+      // Keeps the details right after Back, as in useEdits.
+      router.refresh();
       close();
     });
   const remove = () =>

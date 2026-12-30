@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CreateEventBody, PatchEventBody } from "@/lib/contracts";
 import { api } from "./api";
@@ -18,27 +19,40 @@ export interface Edits {
 /**
  * Corrections appear at once and are saved one after another. If saving fails, that change is taken back and
  * the returned promise rejects. With `matchId` null nothing is sent: the sample keeps changes in this tab.
+ *
+ * The browser keeps the page as it was loaded and shows that again on Back. So once the last waiting change is
+ * saved, the page is loaded again.
  */
 export function useEdits(initial: readonly ReportEvent[], matchId: string | null): Edits {
   const [saved, setSaved] = useState(initial);
   const [ops, setOps] = useState<readonly EditOp[]>([]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const nextId = useRef(1);
+  const waiting = useRef(0);
+  const outdated = useRef(false);
+  const router = useRouter();
 
   const run = useCallback(
     async <T,>(op: EditOp, send: () => Promise<T>, commit: (saved: readonly ReportEvent[], result: T) => readonly ReportEvent[]) => {
       setOps((current) => [...current, op]);
+      waiting.current += 1;
       const task = queue.current.then(send);
       // A failed save must not stop the ones behind it.
       queue.current = task.catch(() => undefined);
       try {
         const result = await task;
         setSaved((current) => commit(current, result));
+        outdated.current = matchId !== null;
       } finally {
         setOps((current) => current.filter((other) => other.id !== op.id));
+        waiting.current -= 1;
+        if (outdated.current && waiting.current === 0) {
+          outdated.current = false;
+          router.refresh();
+        }
       }
     },
-    [],
+    [matchId, router],
   );
 
   const create = useCallback(

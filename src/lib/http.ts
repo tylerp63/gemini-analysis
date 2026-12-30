@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+import { limits } from "@/config/plans";
 import {
   API_ERRORS,
   type ApiErrorBody,
@@ -225,9 +226,8 @@ export async function requireOwnedMatch(userId: string, matchId: string): Promis
 
 class RateLimitError extends ApiError {
   readonly headers: HeadersInit;
-  constructor(windowSeconds: number) {
-    super("RATE_LIMITED");
-    const retryAfter = windowSeconds - (Math.floor(Date.now() / 1000) % windowSeconds);
+  constructor(retryAfter: number, message?: string) {
+    super("RATE_LIMITED", message);
     this.headers = { "Retry-After": String(retryAfter) };
   }
 }
@@ -255,5 +255,42 @@ export async function enforceRateLimit(name: RateLimitName, subject: string): Pr
     p_window_seconds: windowSeconds,
   });
   if (error) throw error;
-  if (!data) throw new RateLimitError(windowSeconds);
+  if (!data) {
+    throw new RateLimitError(windowSeconds - (Math.floor(Date.now() / 1000) % windowSeconds));
+  }
+}
+
+export type DailyLimitName = keyof typeof limits.daily;
+const HOUR_SECONDS = 3600;
+const DAY_MS = 24 * HOUR_SECONDS * 1000;
+
+/**
+ * Adds one to a user's daily count. The counts are kept by the hour and apart from matches and jobs, so deleting
+ * a match does not reset them. A failure here is only logged: what is being counted has already happened.
+ */
+export async function recordDaily(name: DailyLimitName, userId: string): Promise<void> {
+  const { error } = await createAdminClient().rpc("hit_rate_limit", {
+    p_key: `${name}:${userId}`,
+    p_limit: limits.daily[name],
+    p_window_seconds: HOUR_SECONDS,
+  });
+  if (error) logError(`daily_limit.${name}`, error);
+}
+
+/** Throws when the last 24 hours already hold the full count. */
+export async function assertWithinDaily(
+  name: DailyLimitName,
+  userId: string,
+  message: string,
+): Promise<void> {
+  const { data, error } = await createAdminClient()
+    .from("rate_limits")
+    .select("window_start,count")
+    .eq("key", `${name}:${userId}`)
+    .gt("window_start", new Date(Date.now() - DAY_MS).toISOString())
+    .order("window_start");
+  if (error) throw error;
+  if (data.reduce((sum, hour) => sum + hour.count, 0) < limits.daily[name]) return;
+  const oldestEnds = Date.parse(data[0]!.window_start) + DAY_MS;
+  throw new RateLimitError(Math.max(1, Math.ceil((oldestEnds - Date.now()) / 1000)), message);
 }

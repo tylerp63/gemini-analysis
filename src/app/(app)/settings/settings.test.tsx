@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { upgradeCredits } from "@/lib/billing/constants";
 import { summarizeGrants } from "@/lib/credits/summary";
 import { BillingSection } from "./billing-section";
 import { readCheckoutReturn } from "./checkout-return";
@@ -36,7 +37,7 @@ const subscription = {
   current_period_end: "2999-01-05T12:00:00Z",
   cancel_at_period_end: false,
 };
-const defaults = { subscription, balance, hasCustomer: true, checkout: null, arrived: true };
+const defaults = { subscription, balance, renewing: false, upgradeAdds: null, hasCustomer: true, checkout: null, arrived: true };
 
 describe("BillingSection", () => {
   it("shows the plan, renewal date and credits", () => {
@@ -45,6 +46,26 @@ describe("BillingSection", () => {
     expect(screen.getByText("3 matches")).toBeVisible();
     expect(screen.getByText("1 match to use by Jan 5, 2999.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Upgrade to Player Plus" })).toBeVisible();
+  });
+
+  it("says what an upgrade adds at this moment", () => {
+    const day = 86_400_000;
+    const at = (daysLeft: number) =>
+      upgradeCredits(new Date(0).toISOString(), new Date(30 * day).toISOString(), (30 - daysLeft) * day);
+    expect([30, 15, 8, 4, 0, -1].map(at)).toEqual([3, 2, 1, 0, 0, 0]);
+    const { rerender } = render(<BillingSection {...defaults} upgradeAdds={2} />);
+    expect(screen.getByText(/adds 2 matches for the rest of this period, then you get 5 a month/)).toBeVisible();
+    rerender(<BillingSection {...defaults} upgradeAdds={0} />);
+    expect(screen.getByText(/adds no matches until your plan renews/)).toBeVisible();
+  });
+
+  it("asks to wait, not to buy, while the plan renews", () => {
+    const empty = { ...defaults, balance: summarizeGrants([], false) };
+    const { rerender } = render(<BillingSection {...empty} renewing />);
+    expect(screen.getByText(/Your plan is renewing/)).toBeVisible();
+    expect(screen.queryByText(/Choose a plan or buy one match/)).toBeNull();
+    rerender(<BillingSection {...empty} />);
+    expect(screen.getByText(/Choose a plan or buy one match/)).toBeVisible();
   });
 
   it("explains a cancellation, a failed payment and a finished plan", () => {

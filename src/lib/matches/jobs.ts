@@ -36,8 +36,15 @@ export async function failJob(jobId: string, code: JobErrorCode, message = ""): 
   return data;
 }
 
-export const staleCutoff = () =>
-  new Date(Date.now() - limits.retention.staleJobMinutes * 60_000).toISOString();
+/** A filter for `.or()`: running jobs that went silent, and queued jobs that were never picked up. */
+export function staleJobs(): string {
+  const { staleJobMinutes, queuedJobHours } = limits.retention;
+  const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return (
+    `and(status.eq.running,heartbeat_at.lt."${before(staleJobMinutes)}"),` +
+    `and(status.eq.queued,heartbeat_at.lt."${before(queuedJobHours * 60)}")`
+  );
+}
 
 /** Fails jobs of one match that stopped reporting. Called on reads, so nobody waits for the daily run. */
 export async function failStaleJobs(matchId: string): Promise<number> {
@@ -45,8 +52,7 @@ export async function failStaleJobs(matchId: string): Promise<number> {
     .from("jobs")
     .select("id")
     .eq("match_id", matchId)
-    .in("status", ["queued", "running"])
-    .lt("heartbeat_at", staleCutoff());
+    .or(staleJobs());
   if (error) throw error;
   let failed = 0;
   for (const job of data) if (await failJob(job.id, "STALE")) failed += 1;

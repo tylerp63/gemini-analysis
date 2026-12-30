@@ -170,6 +170,35 @@ describe("order, sets and runs", () => {
     expect(computeMatchStats(play(1, 20, 25)).sets_won).toEqual({ team_a: 0, team_b: 1 });
   });
 
+  describe("the deciding third set of a best-of-3", () => {
+    const play = (set: number, a: number, b: number) => [
+      ...Array.from({ length: b }, () => rally("team_b", set)),
+      ...Array.from({ length: a }, () => rally("team_a", set)),
+    ];
+    const split = [...play(1, 25, 20), ...play(2, 20, 25)];
+    const third = (events: VolleyballEvent[]) => computeMatchStats(events).sets[2]!.winner;
+
+    it.each([
+      [15, 11, "team_a"],
+      [11, 15, "team_b"],
+      [17, 15, "team_a"],
+      [15, 14, null],
+      [18, 12, null],
+      [14, 12, null],
+    ])("%i-%i -> %s", (a, b, winner) => expect(third([...split, ...play(3, a, b)])).toBe(winner));
+
+    it("counts it in the sets won", () => {
+      const stats = computeMatchStats([...split, ...play(3, 15, 11)]);
+      expect(stats.sets_won).toEqual({ team_a: 2, team_b: 1 });
+    });
+
+    it("needs it to be the last set, with the first two split", () => {
+      expect(third([...split, ...play(3, 15, 11), ...play(4, 1, 0)])).toBeNull();
+      expect(third([...play(1, 25, 20), ...play(2, 25, 20), ...play(3, 15, 11)])).toBeNull();
+      expect(third([...play(1, 25, 20), ...play(2, 10, 12), ...play(3, 15, 11)])).toBeNull();
+    });
+  });
+
   it("ignores deleted contacts", () => {
     const stats = computeMatchStats([
       contact("team_a", "attack", "kill", { deleted_at: "2026-01-01T00:00:00Z" }),

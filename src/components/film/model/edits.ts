@@ -1,4 +1,5 @@
 import type { CreateEventBody, PatchEventBody } from "@/lib/contracts";
+import { replacesWinner } from "@/lib/volleyball";
 import type { ReportEvent } from "../types";
 
 export type EditOp =
@@ -28,37 +29,41 @@ export function draftEvent(opId: string, body: CreateEventBody): ReportEvent {
     description: body.description?.trim() ?? "",
     confidence: null,
     edited_at: new Date().toISOString(),
+    source: "user",
+    original: null,
   };
 }
 
-/** The same rule as the server: changing who did what drops a stored point winner unless one is sent. */
-export function patchEvent(event: ReportEvent, patch: PatchEventBody): ReportEvent {
-  const changesOutcome = (["team", "action", "result"] as const).some(
+/** The AI's outcome from before the first change, kept as on the server. Null for contacts a person added. */
+function originalOf({ original, source, team, action, result, point_winner }: ReportEvent) {
+  return original || source === "user" ? original : { team, action, result, point_winner };
+}
+
+const changesOutcome = (event: ReportEvent, patch: PatchEventBody) =>
+  (["team", "action", "result"] as const).some(
     (field) => patch[field] !== undefined && patch[field] !== event[field],
   );
+
+/** The same rule as the server: changing who did what drops a stored point winner unless one is sent. */
+export function patchEvent(event: ReportEvent, patch: PatchEventBody): ReportEvent {
   const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
   return {
     ...event,
-    ...(changesOutcome ? { point_winner: null } : null),
+    ...(changesOutcome(event, patch) ? { point_winner: null } : null),
     ...defined,
     edited_at: new Date().toISOString(),
+    original: originalOf(event),
   };
 }
 
 /**
- * A rally has one point. Naming its winner on one contact takes the claim off the others, as on the server.
+ * A rally has one point. Naming its winner takes the claim off the other contacts, as on the server.
  */
 export function placeEvent(events: readonly ReportEvent[], event: ReportEvent): readonly ReportEvent[] {
   const known = events.some((other) => other.id === event.id);
   const placed = known ? events.map((other) => (other.id === event.id ? event : other)) : [...events, event];
-  if (!event.point_winner) return placed;
   return placed.map((other) =>
-    other.id !== event.id &&
-    other.point_winner &&
-    other.set_number === event.set_number &&
-    other.rally_number === event.rally_number
-      ? { ...other, point_winner: null }
-      : other,
+    replacesWinner(event, other) ? { ...other, point_winner: null, original: originalOf(other) } : other,
   );
 }
 
@@ -98,6 +103,10 @@ export function changedFields(event: ReportEvent, body: CreateEventBody): PatchE
   for (const [key, value] of Object.entries(next)) {
     const before = event[key as keyof ReportEvent] ?? null;
     if ((value ?? null) !== before) patch[key] = value ?? null;
+  }
+  // Changing who did what drops the stored winner, so a winner that stays the same has to be sent again.
+  if (next.point_winner && ("team" in patch || "action" in patch || "result" in patch)) {
+    patch.point_winner = next.point_winner;
   }
   return Object.keys(patch).length > 0 ? (patch as PatchEventBody) : null;
 }

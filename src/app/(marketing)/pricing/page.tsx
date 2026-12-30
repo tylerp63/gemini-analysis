@@ -28,8 +28,7 @@ const questions: { question: string; answer: string }[] = [
   },
   {
     question: "Can I change or cancel my plan?",
-    answer:
-      "Yes, in settings at any time. An upgrade starts right away and adds the difference in credits. A downgrade or cancellation takes effect at the end of the billing period.",
+    answer: `Yes, in settings at any time. An upgrade starts right away. You pay for the rest of the current period and get the extra credits for that part of it, rounded to the nearest whole credit. Upgrade at the start and you get all ${plans.plus.creditsPerPeriod - plans.player.creditsPerPeriod} extra. Upgrade in the last few days and you get none until the plan renews. A downgrade or cancellation takes effect at the end of the billing period.`,
   },
   {
     question: "How long do you keep my video?",

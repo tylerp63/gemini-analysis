@@ -391,6 +391,65 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
     });
   });
 
+  describe("daily limits", () => {
+    const fail = (job: string, code: string) =>
+      callback({ job_id: job, type: "failed", code, message: "" });
+    const age = (hours: number) =>
+      h.sql("update rate_limits set window_start = window_start - $1 * interval '1 hour' where key like $2", [
+        hours,
+        `%:${user}`,
+      ]);
+    async function failOnce(code: string) {
+      const id = await createMatch(draft({ trial: true }));
+      const started = await analyze(id);
+      expect(started.status).toBe(202);
+      expect((await fail(started.data.job_id, code)).data.applied).toBe(true);
+      return id;
+    }
+
+    it("stops after four videos that could not be used, even when the matches are deleted", async () => {
+      for (const code of ["NOT_VOLLEYBALL", "VIDEO_INVALID", "WINDOW_INVALID", "NOT_VOLLEYBALL"]) {
+        const id = await failOnce(code);
+        await call(matchRoute.DELETE, { params: { id }, method: "DELETE" });
+      }
+      const id = await createMatch(draft({ trial: true }));
+      const refused = await analyze(id);
+      expect(refused).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+      expect(refused.data.error.message).toMatch(/^4 of your analyses failed .* because of the video/);
+      const wait = Number(refused.response.headers.get("retry-after"));
+      expect(wait).toBeGreaterThan(22 * 3600);
+      expect(wait).toBeLessThanOrEqual(24 * 3600);
+      expect(await trialUsed()).toBe(false);
+      expect((await matchRow(id)).status).toBe("draft");
+      expect(h.dispatches).toHaveLength(4);
+
+      await age(24);
+      expect((await analyze(id)).status).toBe(202);
+    });
+
+    it("counts a result without contacts, but not our own faults", async () => {
+      for (let i = 0; i < 4; i += 1) await failOnce("AI_UNAVAILABLE");
+      const id = await createMatch(draft({ trial: true }));
+      for (let i = 0; i < 4; i += 1) {
+        const { data } = await analyze(id);
+        await callback(completed(data.job_id, { ...result({ id, start: 100 }), events: [] }));
+      }
+      expect((await analyze(id)).data.error.message).toMatch(/because of the video/);
+    });
+
+    it("allows ten starts, and does not count one that never reached the worker", async () => {
+      h.workerStatus = 500;
+      expect((await analyze(await createMatch(draft({ trial: true })))).status).toBe(503);
+      h.workerStatus = 202;
+      for (let i = 0; i < 10; i += 1) await failOnce("INTERNAL");
+      const id = await createMatch(draft({ trial: true }));
+      const refused = await analyze(id);
+      expect(refused).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+      expect(refused.data.error.message).toBe("You can start 10 analyses in 24 hours. Try again later.");
+      expect(await trialUsed()).toBe(false);
+    });
+  });
+
   describe("dispatch", () => {
     it("sends the contract's shape with the stored window and hints", async () => {
       await grant(1);
@@ -712,13 +771,19 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect(r2.objects.size).toBe(0);
     });
 
-    it("fails a silent job on the next status read and refunds it", async () => {
+    it.each([
+      ["running", 29, 31],
+      ["queued", 359, 361],
+    ])("fails a silent %s job on the next status read and refunds it", async (state, alive, silent) => {
       const { id, job } = await started();
+      if (state === "running") {
+        await callback({ job_id: job, type: "progress", stage: "preparing", progress: 1 });
+      }
       const age = (minutes: number) =>
         h.sql(`update jobs set heartbeat_at = now() - interval '${minutes} minutes' where id = $1`, [job]);
-      await age(29);
-      expect((await get(statusRoute.GET, { id })).data.status).toBe("queued");
-      await age(31);
+      await age(alive);
+      expect((await get(statusRoute.GET, { id })).data.job.status).toBe(state);
+      await age(silent);
       const { data } = await get(statusRoute.GET, { id });
       expect(data).toMatchObject({ status: "failed", job: { error: { code: "STALE" } } });
       expect(await credits()).toBe(1);
@@ -784,6 +849,40 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
         (event) => event.rally_number === 1 && event.point_winner,
       );
       expect(winners.map((event) => event.id)).toEqual([rally[1]!.id]);
+    });
+
+    it("gives the point to a missed kill, unless the owner named the winner", async () => {
+      const { id } = await readyMatch();
+      const rally = (await eventsOf(id)).filter((event) => event.rally_number === 1);
+      const last = rally.at(-1)!;
+      expect(last.point_winner).toBe("team_b");
+      const late = { rally_number: 1, t: last.t + 0.5 };
+      const add = (extra: object) =>
+        call(eventsRoute.POST, { params: { id }, body: newContact({ ...late, ...extra }) });
+
+      const open = await add({ result: "in_play" });
+      expect(open.data.stats.rallies[0].point_winner).toBe("team_b");
+      const kill = await patch(id, open.data.event.id, { result: "kill" });
+      expect(kill.data.stats.rallies[0].point_winner).toBe("team_a");
+      await expectStatsInStep(id);
+      // A visitor to a shared page sees the same score.
+      const link = await call(shareRoute.POST, { params: { id }, body: { include_video: false } });
+      const sharedSets = async () =>
+        computeMatchStats((await getSharedReport(link.data.url.split("/").pop()))!.events).sets;
+      expect(await sharedSets()).toEqual(kill.data.stats.sets);
+
+      // Undoing the correction gives the point back.
+      const removed = await call(eventRoute.DELETE, {
+        params: { id, eventId: kill.data.event.id },
+        method: "DELETE",
+      });
+      expect(removed.data.stats.rallies[0].point_winner).toBe("team_b");
+
+      await patch(id, rally[1]!.id, { point_winner: "team_b" });
+      const second = await add({ t: last.t + 1 });
+      expect(second.data.stats.rallies[0].point_winner).toBe("team_b");
+      expect(await sharedSets()).toEqual(second.data.stats.sets);
+      await expectStatsInStep(id);
     });
 
     it("loses nothing when corrections happen at the same time", async () => {
@@ -1013,6 +1112,12 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect.objectContaining({ match_id: ids[2], reason: "no_player_chosen" }),
     ]);
     expect((await getTrends(await h.createUser())).points).toEqual([]);
+
+    // Simulated matches count only on a site that simulates all of them.
+    await h.sql("update matches set is_simulated = true where id = $1", [ids[0]]);
+    expect((await getTrends(user)).totals.matches).toBe(1);
+    vi.stubEnv("WORKER_MODE", "mock");
+    expect((await getTrends(user)).totals.matches).toBe(2);
   });
 
   describe("simulated worker", () => {
@@ -1050,6 +1155,13 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
     const run = (token = CRON) =>
       call(cronRoute.GET, { method: "GET", headers: { authorization: `Bearer ${token}` } });
 
+    async function untouchedForADay(...ids: string[]) {
+      // The trigger would set updated_at back to now.
+      await h.sql("alter table matches disable trigger matches_updated_at");
+      await h.sql("update matches set updated_at = now() - interval '25 hours' where id = any($1)", [ids]);
+      await h.sql("alter table matches enable trigger matches_updated_at");
+    }
+
     it("needs the secret", async () => {
       expect((await run("wrong")).status).toBe(401);
       expect((await call(cronRoute.GET, { method: "GET" })).status).toBe(401);
@@ -1073,19 +1185,21 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       await h.sql("update matches set video_expires_at = now() - interval '1 day' where id = $1", [
         expired.id,
       ]);
-      await h.sql("update jobs set heartbeat_at = now() - interval '1 hour' where match_id = $1", [stale]);
-      // The trigger would set updated_at back to now.
-      await h.sql("alter table matches disable trigger matches_updated_at");
-      await h.sql("update matches set updated_at = now() - interval '25 hours' where id = any($1)", [
-        [abandoned, open],
-      ]);
-      await h.sql("alter table matches enable trigger matches_updated_at");
+      await h.sql("update jobs set heartbeat_at = now() - interval '7 hours' where match_id = $1", [stale]);
+      await untouchedForADay(abandoned, open);
       await h.sql("insert into rate_limits values ('old', now() - interval '3 days', 1)");
 
       r2.failDeletes = true;
       expect((await run()).status).toBe(500);
       expect((await matchRow(expired.id)).video_deleted_at).toBeNull();
       expect(await credits()).toBe(2);
+      // Its files are still there, so the row still says so, but no analysis can start on them.
+      expect(await matchRow(abandoned)).toMatchObject({
+        status: "draft",
+        source_key: `users/${user}/matches/${abandoned}/source`,
+        source_bytes: null,
+      });
+      await untouchedForADay(abandoned);
       r2.failDeletes = false;
 
       const second = await run();
@@ -1102,6 +1216,42 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect(report.video).toBeNull();
       expect((await get(videoRoute.GET, { id: expired.id })).code).toBe("VIDEO_EXPIRED");
       expect((await run()).data).toMatchObject({ videos_deleted: 0, uploads_abandoned: 0 });
+    });
+
+    it("keeps the files of a match whose analysis starts during the clean-up", async () => {
+      await grant(1);
+      const id = await createMatch(uploadDraft());
+      await uploadFile(id);
+      await untouchedForADay(id);
+      h.before = async (method, path) => {
+        if (method !== "PATCH" || !path.includes(id)) return;
+        h.before = null;
+        expect((await analyze(id)).status).toBe(202);
+      };
+      expect((await run()).data.uploads_abandoned).toBe(0);
+      expect(h.before).toBeNull();
+      const key = `users/${user}/matches/${id}/source`;
+      expect(r2.objects.has(key)).toBe(true);
+      expect(await matchRow(id)).toMatchObject({ status: "queued", source_key: key });
+    });
+
+    it("leaves expired video alone until its highlight job has ended", async () => {
+      const { id, key } = await readyMatch("upload");
+      await settle();
+      const made = await call(highlightsRoute.POST, {
+        params: { id },
+        body: { clips: [{ start: 110, end: 120 }] },
+      });
+      const { job_id } = JSON.parse(h.dispatches.at(-1)!.body);
+      await h.sql("update matches set video_expires_at = now() - interval '1 minute' where id = $1", [id]);
+      expect(await run()).toMatchObject({ status: 200, data: { videos_deleted: 0 } });
+      expect(r2.objects.has(key)).toBe(true);
+
+      const clip = `users/${user}/matches/${id}/highlights/${made.data.highlight.id}.mp4`;
+      r2.objects.set(clip, 5);
+      expect((await callback(completed(job_id, { output_key: clip }))).data.applied).toBe(true);
+      expect((await run()).data.videos_deleted).toBe(1);
+      expect([...r2.objects.keys()].filter((name) => name.includes(id))).toEqual([]);
     });
 
     it("empties a deleted account's folder until no job can still be writing to it", async () => {

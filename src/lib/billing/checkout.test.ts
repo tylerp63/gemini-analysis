@@ -76,15 +76,37 @@ describe("startCheckout", () => {
   });
 
   it("closes an older subscription page before opening another", async () => {
-    stripe.list("GET /v1/checkout/sessions", [
+    let open = [
       { id: "cs_old", mode: "subscription", status: "open" },
       { id: "cs_extra", mode: "payment", status: "open" },
-    ]);
-    stripe.on("POST /v1/checkout/sessions/cs_old/expire", { id: "cs_old", status: "expired" });
+    ];
+    stripe.list("GET /v1/checkout/sessions", () => open);
+    stripe.on("POST /v1/checkout/sessions/cs_old/expire", () => {
+      open = open.filter((session) => session.id !== "cs_old");
+      return { id: "cs_old", status: "expired" };
+    });
     await startCheckout(user, "player");
     expect(stripe.calls.map((call) => call.path).filter((path) => path.endsWith("/expire"))).toEqual([
       "/v1/checkout/sessions/cs_old/expire",
     ]);
+  });
+
+  it("leaves one page open when two plans are started at the same moment", async () => {
+    const sessions: { id: string; mode: string; status: string; created: number; url: string }[] = [];
+    stripe.list("GET /v1/checkout/sessions", () => sessions.filter(({ status }) => status === "open"));
+    stripe.on(CHECKOUT, () => {
+      const id = `cs_${sessions.length + 1}`;
+      const session = { id, mode: "subscription", status: "open", created: 1, url: `https://pay.test/${id}` };
+      sessions.push(session);
+      stripe.on(`POST /v1/checkout/sessions/${id}/expire`, () => Object.assign(session, { status: "expired" }));
+      stripe.on(`GET /v1/checkout/sessions/${id}`, session);
+      return { ...session };
+    });
+    const urls = await Promise.all([startCheckout(user, "player"), startCheckout(user, "plus")]);
+    expect(sessions).toHaveLength(2);
+    const open = sessions.filter(({ status }) => status === "open");
+    expect(open).toHaveLength(1);
+    expect(urls).toEqual([open[0]!.url, open[0]!.url]);
   });
 
   it.each(["active", "past_due", "unpaid", "paused", "trialing"])(

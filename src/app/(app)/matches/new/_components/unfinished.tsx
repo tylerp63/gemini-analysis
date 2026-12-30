@@ -10,6 +10,7 @@ import { sentBytes, type UploadRecord } from "@/app/(app)/_upload/records";
 import { Button, buttonClass, Card, Progress } from "@/components/ui";
 import type { AnalyzeResponse } from "@/lib/contracts";
 import { BuyCredits } from "./buy-credits";
+import type { Balance } from "./new-match-form";
 import { fileProblem } from "./source-chooser";
 
 function FileButton({
@@ -127,8 +128,13 @@ export interface OpenDraft {
   windowSeconds: number;
 }
 
+/** A trial match cannot be switched to a credit. */
+export const TRIAL_USED_TEXT =
+  "The free analysis has already been used. Discard this match, then add it again with a match credit.";
+
 /** A match that was created but never analyzed, opened from the matches list. */
-export function OpenDraftPanel({ draft, credits }: { draft: OpenDraft; credits: number }) {
+export function OpenDraftPanel({ draft, balance }: { draft: OpenDraft; balance: Balance }) {
+  const { credits, renewing } = balance;
   const { begin } = useUpload();
   const router = useRouter();
   const { pending, error, run } = useTask();
@@ -146,7 +152,10 @@ export function OpenDraftPanel({ draft, credits }: { draft: OpenDraft; credits: 
       try {
         await request<AnalyzeResponse>("POST", `/api/matches/${draft.id}/analyze`);
       } catch (problem) {
-        if (!(problem instanceof RequestError && problem.code === "ALREADY_ACTIVE")) throw problem;
+        const code = problem instanceof RequestError ? problem.code : null;
+        // The balance on screen is out of date.
+        if (code === "NO_CREDITS") router.refresh();
+        if (code !== "ALREADY_ACTIVE") throw problem;
       }
       router.push(`/matches/${draft.id}`);
       router.refresh();
@@ -180,11 +189,11 @@ export function OpenDraftPanel({ draft, credits }: { draft: OpenDraft; credits: 
         </p>
       )}
       {outOfCredits ? (
-        <BuyCredits>
+        <BuyCredits renewing={renewing}>
           <p className="text-sm">
             {draft.isTrial
-              ? "The free analysis has already been used. Discard this match, then add it again with a match credit."
-              : "This needs 1 match credit and you have none left. The match stays here while you pay."}
+              ? TRIAL_USED_TEXT
+              : `This needs 1 match credit and you have none left. The match stays here while you ${renewing ? "wait" : "pay"}.`}
           </p>
         </BuyCredits>
       ) : (

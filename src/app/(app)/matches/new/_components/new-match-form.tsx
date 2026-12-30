@@ -29,6 +29,8 @@ import { WindowPicker } from "./window-picker";
 export interface Balance {
   credits: number;
   trialAvailable: boolean;
+  /** Nothing is left because the credits of a new billing period have not arrived yet. */
+  renewing: boolean;
 }
 
 const EMPTY = {
@@ -419,12 +421,12 @@ export function NewMatchForm({
             label="I have the right to use this video, and I may have it analyzed."
           />
           {mustBuy ? (
-            <BuyCredits>
+            <BuyCredits renewing={balance.renewing}>
               <p>
                 This needs <strong className="font-semibold">1 match credit</strong>. You have none.
               </p>
               <p className="text-sm text-muted">
-                What you entered stays in this tab while you pay.
+                What you entered stays in this tab while you {balance.renewing ? "wait" : "pay"}.
                 {source.type === "upload" && " You will need to choose the file again."}
               </p>
             </BuyCredits>

@@ -36,6 +36,8 @@ Decisions made by the owner:
 - Spend monthly credits before purchased ones.
 - Extra matches can be bought with or without a subscription.
 - A failed analysis returns its credit (or the free trial) automatically, exactly once.
+- In 24 hours a user can start 10 analyses. After 4 that failed because of the video (`NOT_VOLLEYBALL`,
+  `VIDEO_INVALID`, `WINDOW_INVALID`) no more can start until later. Deleting a match does not reset either count.
 - Highlights, corrections, sharing and re-viewing cost no credits.
 
 All plan numbers live in `src/config/plans.ts`. Prices are provisional until real cost is measured.
@@ -85,6 +87,7 @@ Optional tuning (`GEMINI_THINKING_LEVEL`, `GEMINI_FPS`, `GEMINI_HIGH_RESOLUTION`
 
 `WORKER_MODE=mock` replays fixture events through the real callback route for local work and tests. It must
 throw at startup when `VERCEL_ENV=production`. The UI must label mock results as simulated.
+Season trends leave simulated matches out unless the site itself runs in mock mode.
 `STRIPE_SECRET_KEY` beginning with `sk_live_` or `rk_live_` must be refused unless `ALLOW_LIVE_STRIPE=true`.
 
 ## Database
@@ -93,7 +96,9 @@ Migrations in `supabase/migrations`. RLS on every table. `auth.users` cascades t
 
 - `profiles`: `id` uuid PK → auth.users, `display_name`, `age_confirmed_at`, `terms_accepted_at`,
   `terms_version`, `stripe_customer_id` unique, `free_trial_used_at`, `email_reports` bool default true,
-  timestamps. Row created by trigger on signup.
+  timestamps. Row created by trigger on signup with `id` and `display_name` only. The server records age and terms
+  after the address or Google account has signed in, never from signup metadata, which anyone can send.
+- `auth.users`: a trigger clears every password, because sign-in is by emailed code or Google only.
 - `subscriptions`: `user_id` PK, `stripe_subscription_id` unique, `plan` (`player`|`plus`), `status`,
   `current_period_start`, `current_period_end`, `cancel_at_period_end`, `last_event_at`, timestamps.
 - `credit_grants`: `id`, `user_id`, `kind` (`monthly`|`purchase`|`adjustment`), `amount` > 0,
@@ -111,6 +116,8 @@ Migrations in `supabase/migrations`. RLS on every table. `auth.users` cascades t
 - `match_events`: `id` uuid, `match_id`, `set_number`, `rally_number`, `seq`, `t` numeric seconds, `team`,
   `player`, `action`, `result`, `point_winner`, `zone_from`, `zone_to`, `description`, `confidence`,
   `source` (`ai`|`user`), `edited_at`, `deleted_at`, `original` jsonb (AI version before first edit).
+  A saved contact with a named point winner clears every other winner in its rally. Adding a kill, ace, stuff block
+  or error without one, or changing a contact to one, clears only winners from the AI at or before that moment.
 - `jobs`: `id`, `match_id`, `user_id`, `kind` (`analysis`|`highlight`), `status`
   (`queued`|`running`|`succeeded`|`failed`), `stage`, `progress` 0..100, `attempt`, `error_code`,
   `error_message`, `heartbeat_at`, `usage` jsonb, `cost_usd` numeric, timestamps. One active analysis per match.
@@ -158,7 +165,7 @@ deleted. A user can have 5 unfinished uploads. Schemas live in
 | `POST /api/matches/:id/upload/parts` | `{part_numbers}` (max 50) → presigned PUT URLs, 1 hour |
 | `POST /api/matches/:id/upload/complete` | `{parts: [{part_number, etag}]}`; verify size with HeadObject |
 | `DELETE /api/matches/:id/upload` | Abort |
-| `POST /api/matches/:id/analyze` | Reserve and dispatch. 402 on `NO_CREDITS`/`TRIAL_USED` |
+| `POST /api/matches/:id/analyze` | Reserve and dispatch. 402 on `NO_CREDITS`/`TRIAL_USED`, 429 at the daily limits |
 | `GET /api/matches/:id/status` | Job status for polling |
 | `PATCH /api/matches/:id` | Title, date, teams, my_team, my_player |
 | `DELETE /api/matches/:id` | Delete rows and R2 objects |
@@ -214,13 +221,19 @@ Vercel limits request bodies to 4.5 MB. Gzip or cap accordingly, and test with 2
 - Verified events only, deduplicated in `stripe_events`. A handler failure returns 500 so Stripe retries,
   and the retry must reprocess an event that has no `processed_at`.
 - Grant monthly credits on `invoice.paid`, once per invoice, only for the subscription price lines. Expiry is
-  the line's period end. Read the plan from the price id, never from client metadata.
-- Upgrades: grant only the difference in credits for the current period. Downgrades apply next period.
+  the line's period end, or 30 days from now if an overdue invoice is paid after that. Read the
+  plan from the price id, never from client metadata.
+- Upgrades: the customer pays for the rest of the current period, and gets the difference in credits for that same
+  share of it, rounded to the nearest whole credit. With 3 credits of difference that is 3 at the start of the
+  period, 2 halfway and none in the last few days. One period never gives more than the new plan's credits.
+  Downgrades apply next period.
 - Grant extras on `checkout.session.completed` and `checkout.session.async_payment_succeeded` when
   `payment_status` is `paid`.
 - Fetch the current subscription from Stripe when syncing, so out-of-order events are harmless.
 - One Stripe customer per user. A user with an active subscription goes to the portal, not a second Checkout.
-- Full refund or dispute of an extra removes that grant's remaining credits.
+- Two plan checkouts started at the same moment leave one open page.
+- Full refund or dispute of an extra or a plan payment removes what remains of the credits it gave. A partial refund
+  changes none.
 - Stripe Tax stays off; note it in the launch checklist.
 
 ## Analysis pipeline (worker)
@@ -251,10 +264,14 @@ resolution. Neon list price: $3 per million input tokens, $15 per million output
 ## Retention and privacy
 
 - Uploaded video is deleted 90 days after analysis. Reports stay until the user deletes them. Show the date.
-- Abandoned uploads, and uploads whose analysis failed, are removed after 24 hours. Jobs with no heartbeat for 30 minutes are failed and refunded
+- Abandoned uploads, and uploads whose analysis failed, are removed after 24 hours.
+- Running jobs with no heartbeat for 30 minutes, and jobs that waited in the queue for 6 hours, are failed and refunded
   (checked in the daily cron and lazily on status reads).
+- Expired video with a queued or running highlight job is deleted by the first daily run after that job ends.
 - Matches are private. Shared pages are `noindex`, show no owner details, and include uploaded video only if
-  the owner turns that on. Revoked links stop working immediately.
+  the owner turns that on. Revoked links stop working immediately, but a page that is already open can
+  play the video for up to an hour. The address of a shared video contains the owner's random user id, which gives no
+  access.
 - Signup asks for date of birth with a neutral question. Store only that the user is 13 or older. Under 13:
   no account is created and nothing is stored.
 - No analytics or ad trackers. Logs hold ids and codes, never emails, tokens, presigned URLs or bodies.

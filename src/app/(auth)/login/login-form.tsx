@@ -38,7 +38,7 @@ export function LoginForm({ next, google, notice }: LoginFormProps) {
     setPending("email");
     try {
       await startLogin();
-      const problem = await sendEmailCode(email.trim(), next);
+      const problem = await sendEmailCode(email.trim(), next, { createAccount: false });
       if (problem) setError(problem);
       else setSentTo(email.trim());
     } catch {
@@ -66,7 +66,7 @@ export function LoginForm({ next, google, notice }: LoginFormProps) {
           email={sentTo}
           next={next}
           mayBeUnknown
-          onResend={() => sendEmailCode(sentTo, next)}
+          onResend={() => sendEmailCode(sentTo, next, { createAccount: false })}
           onChangeEmail={() => setSentTo(null)}
         />
       </AuthFrame>

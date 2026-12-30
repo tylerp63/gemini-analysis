@@ -9,6 +9,8 @@ import { timeLeft, uploadPercent } from "@/app/(app)/_upload/status";
 import { Button, Dialog, Progress } from "@/components/ui";
 import { limits } from "@/config/plans";
 import { BuyCredits } from "./buy-credits";
+import type { Balance } from "./new-match-form";
+import { TRIAL_USED_TEXT } from "./unfinished";
 
 function headline({ upload, analysis }: ActiveUpload): string {
   if (analysis.state === "starting" || analysis.state === "started") return "Starting the analysis";
@@ -27,7 +29,7 @@ function headline({ upload, analysis }: ActiveUpload): string {
   }
 }
 
-export function UploadPanel({ active }: { active: ActiveUpload }) {
+export function UploadPanel({ active, balance }: { active: ActiveUpload; balance: Balance }) {
   const { pause, resume, cancel, retryAnalysis, clear } = useUpload();
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
@@ -60,8 +62,11 @@ export function UploadPanel({ active }: { active: ActiveUpload }) {
     }
   };
 
-  const outOfCredits =
-    analysis.state === "failed" && ["NO_CREDITS", "TRIAL_USED"].includes(analysis.code);
+  const cancelProblem = cancelError && (
+    <p role="alert" className="text-sm font-medium text-danger">
+      {cancelError}
+    </p>
+  );
 
   return (
     <section aria-labelledby="upload-title" className="grid max-w-2xl gap-6">
@@ -98,11 +103,21 @@ export function UploadPanel({ active }: { active: ActiveUpload }) {
       )}
 
       {analysis.state === "failed" &&
-        (outOfCredits ? (
-          <BuyCredits>
+        (analysis.code === "TRIAL_USED" ? (
+          <div className="grid justify-items-start gap-6">
+            <BuyCredits renewing={balance.renewing}>
+              <p className="text-sm">{TRIAL_USED_TEXT}</p>
+            </BuyCredits>
+            <Button variant="ghost" onClick={confirmCancel} loading={cancelling}>
+              Discard this match
+            </Button>
+            {cancelProblem}
+          </div>
+        ) : analysis.code === "NO_CREDITS" && balance.credits < 1 ? (
+          <BuyCredits renewing={balance.renewing}>
             <p className="text-sm">
-              {analysis.message} Your video is stored. After paying, open it from the matches list to
-              start the analysis.
+              {analysis.message} Your video is stored. {balance.renewing ? "When they arrive" : "After paying"},
+              open it from the matches list to start the analysis.
             </p>
           </BuyCredits>
         ) : (
@@ -163,11 +178,7 @@ export function UploadPanel({ active }: { active: ActiveUpload }) {
           </>
         }
       >
-        {cancelError && (
-          <p role="alert" className="text-sm font-medium text-danger">
-            {cancelError}
-          </p>
-        )}
+        {cancelProblem}
       </Dialog>
     </section>
   );

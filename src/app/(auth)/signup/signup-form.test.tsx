@@ -22,8 +22,6 @@ vi.mock("../_lib/sign-in", async (original) => ({
 
 import { SignupForm } from "./signup-form";
 
-const metadata = { age_confirmed: true, terms_version: "v" };
-
 async function enterBirthDate() {
   const user = userEvent.setup();
   render(<SignupForm next="/matches" google />);
@@ -37,7 +35,7 @@ async function enterBirthDate() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.submitBirthDate.mockResolvedValue({ status: "ok" });
-  mocks.acceptTerms.mockResolvedValue({ status: "ok", metadata });
+  mocks.acceptTerms.mockResolvedValue({ status: "ok" });
   mocks.sendEmailCode.mockResolvedValue(null);
   mocks.goToGoogle.mockResolvedValue(null);
 });
@@ -70,7 +68,7 @@ it("holds email and Google back until the terms are accepted", async () => {
   await user.click(screen.getByRole("button", { name: "Email me a code" }));
   expect(await screen.findByLabelText("Code")).toBeInTheDocument();
   expect(mocks.acceptTerms).toHaveBeenCalledWith({ month: 2, day: 20, year: 2000 });
-  expect(mocks.sendEmailCode).toHaveBeenCalledWith("a@example.test", "/matches", metadata);
+  expect(mocks.sendEmailCode).toHaveBeenCalledWith("a@example.test", "/matches", { createAccount: true });
 });
 
 it("records consent before it leaves for Google", async () => {

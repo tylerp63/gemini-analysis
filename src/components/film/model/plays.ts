@@ -142,6 +142,12 @@ export function contactAt<E extends VolleyballEvent>(events: readonly E[], time:
   return events[lastStarted(events, time + EARLY_SECONDS, (event) => event.t)] ?? null;
 }
 
+/** A free number for the rally after this one. Rallies are ordered by time, so a higher one still sorts right. */
+export function nextRallyNumber(rallies: readonly RallySummary[], set: number, rally: number): number {
+  const used = rallies.filter((item) => item.set_number === set).map((item) => item.rally_number);
+  return used.includes(rally + 1) ? Math.max(...used) + 1 : rally + 1;
+}
+
 /** Where "previous rally" goes: the start of this rally, or the one before when it has only just begun. */
 export function previousRallyIndex(rallies: readonly RallySummary[], time: number): number {
   const index = rallyIndexAt(rallies, time);

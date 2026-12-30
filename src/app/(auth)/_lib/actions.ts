@@ -2,8 +2,6 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { site } from "@/config/site";
-import type { SignupMetadata } from "@/lib/contracts";
 import { logError } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { safeNextPath } from "@/lib/supabase/proxy";
@@ -20,9 +18,7 @@ import {
 const birthDateSchema = z.strictObject({ year: z.int(), month: z.int(), day: z.int() });
 
 export type BirthDateResult = { status: "ok" | "under_age" | "invalid" | "error" };
-export type AcceptResult =
-  | { status: "ok"; metadata: SignupMetadata }
-  | { status: "under_age" | "invalid" | "gone" | "error" };
+export type AcceptResult = { status: "ok" | "under_age" | "invalid" | "gone" | "error" };
 
 const verdict = (input: unknown) => {
   const parsed = birthDateSchema.safeParse(input);
@@ -64,7 +60,7 @@ export async function submitBirthDate(input: BirthDate): Promise<BirthDateResult
 /**
  * Called when the terms are accepted, with the same date of birth, because the browser's own "passed" flag
  * cannot be trusted. Someone already signed in is recorded now. Otherwise a short cookie carries it through
- * the sign-in, and the returned metadata goes with an email signup.
+ * the sign-in, so that only someone who can open the inbox or the Google account gets it on record.
  */
 export async function acceptTerms(input: BirthDate): Promise<AcceptResult> {
   try {
@@ -79,7 +75,7 @@ export async function acceptTerms(input: BirthDate): Promise<AcceptResult> {
     } else {
       await rememberConsent();
     }
-    return { status: "ok", metadata: { age_confirmed: true, terms_version: site.termsVersion } };
+    return { status: "ok" };
   } catch (error) {
     logError("auth.accept_terms", error);
     return { status: "error" };

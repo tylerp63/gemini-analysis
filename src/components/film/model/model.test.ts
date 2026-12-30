@@ -136,6 +136,67 @@ describe("edits", () => {
     expect(computeMatchStats(moved).sets[0]).toMatchObject({ team_a: 6, team_b: 2 });
   });
 
+  describe("a contact that decides a rally the AI gave to the other team", () => {
+    // Rally 1: serve, receive, set, then the kill that holds the point for team B.
+    const rally = sampleEvents.filter((event) => event.rally_number === 1);
+    const missed = (change = {}) =>
+      draftEvent("1", { ...body, rally_number: 1, t: rally.at(-1)!.t + 1, ...change });
+    const add = (events: readonly VolleyballEvent[], change = {}) =>
+      computeMatchStats(applyOps(events, [{ id: "1", kind: "create", event: missed(change) }])).rallies[0]!
+        .point_winner;
+
+    it("takes the point when it is added", () => {
+      expect(add(rally)).toBe("team_a");
+      expect(add(rally, { team: "team_b", result: "error" })).toBe("team_a");
+    });
+
+    it("takes the point when another contact is changed to one", () => {
+      const last = { ...rally[0]!, id: "last", t: rally.at(-1)!.t + 1, action: "attack" as const, team: "team_a" as const };
+      const change = (patch: object) =>
+        computeMatchStats(applyOps([...rally, last], [{ id: "1", kind: "update", eventId: "last", patch }]))
+          .rallies[0]!.point_winner;
+      expect(change({ result: "kill" })).toBe("team_a");
+      expect(change({ player: "#1" })).toBe("team_b");
+      expect(change({ result: "blocked" })).toBe("team_b");
+    });
+
+    it("leaves later winners, other rallies and undecided contacts alone", () => {
+      expect(add(rally, { t: rally[0]!.t })).toBe("team_b");
+      expect(add(rally, { rally_number: 2 })).toBe("team_b");
+      expect(add(rally, { result: "in_play" })).toBe("team_b");
+    });
+
+    it("gives the point back when the correction is undone or moved", () => {
+      const winners = (...ops: Parameters<typeof applyOps>[1]) =>
+        computeMatchStats(
+          applyOps(sampleEvents.filter((event) => event.rally_number <= 2), [
+            { id: "1", kind: "create", event: { ...missed(), id: "added" } },
+            ...ops,
+          ]),
+        ).rallies.map((item) => item.point_winner);
+      const second = sampleEvents.filter((event) => event.rally_number === 2).at(-1)!;
+      expect(winners()).toEqual(["team_a", "team_a"]);
+      expect(winners({ id: "2", kind: "delete", eventId: "added" })).toEqual(["team_b", "team_a"]);
+      expect(winners({ id: "2", kind: "update", eventId: "added", patch: { result: "in_play" } })[0]).toBe("team_b");
+      const moved = { rally_number: 2, t: second.t + 1, team: "team_b" as const };
+      expect(winners({ id: "2", kind: "update", eventId: "added", patch: moved })).toEqual(["team_b", "team_b"]);
+    });
+
+    it("keeps a winner that the owner named", () => {
+      const receive = rally[1]!;
+      const named = applyOps(rally, [
+        { id: "1", kind: "update", eventId: receive.id, patch: { point_winner: "team_b" } },
+      ]);
+      expect(add(named)).toBe("team_b");
+      expect(add([...rally.slice(0, -1), { ...rally.at(-1)!, source: "user" } as VolleyballEvent])).toBe("team_b");
+      // Checking the AI's contact, or fixing its player, does not make its winner the owner's.
+      const checked = applyOps(rally, [
+        { id: "1", kind: "update", eventId: rally.at(-1)!.id, patch: { player: "#1" } },
+      ]);
+      expect(add(checked)).toBe("team_a");
+    });
+  });
+
   it("sends only what changed", () => {
     const event: VolleyballEvent = sampleEvents[3]!;
     const same = createEventBody.parse({
@@ -145,6 +206,8 @@ describe("edits", () => {
     });
     expect(changedFields(event, same)).toBeNull();
     expect(changedFields(event, { ...same, player: "  ", zone_to: 5 })).toEqual({ player: null, zone_to: 5 });
+    // The server drops the winner when the outcome changes, so a winner that stays is sent again.
+    expect(changedFields(event, { ...same, result: "error" })).toEqual({ result: "error", point_winner: "team_b" });
   });
 });
 

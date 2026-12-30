@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 import { site } from "@/config/site";
 import { admin, checkPage, expect, mailCount, newEmail, readMail, signIn, test } from "./helpers";
 
@@ -32,7 +33,8 @@ test("signs up with an emailed code, signs out, and signs in with the emailed li
   await page.getByRole("button", { name: "Email me a code" }).click();
   await page.getByLabel("Code").fill((await readMail(email)).code);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/trends$/);
+  // The signup address ends in /trends as well, so wait for the page itself.
+  await expect(page.getByRole("heading", { level: 1, name: "Trends" })).toBeVisible();
 
   const { data } = await admin().auth.admin.listUsers({ perPage: 1000 });
   const user = data.users.find((entry) => entry.email === email)!;
@@ -61,6 +63,34 @@ test("signs up with an emailed code, signs out, and signs in with the emailed li
   await page.goto((await readMail(email)).link);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/matches$/);
+});
+
+test("a stranger who signs up with someone's address gives neither a password nor consent", async ({ page }) => {
+  const email = newEmail();
+  const password = "a-stranger-chose-this-1";
+  const stranger = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { persistSession: false } },
+  );
+  const signup = await stranger.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { age_confirmed: true, terms_version: "forged" },
+      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback?next=/matches`,
+    },
+  });
+  expect(signup.error).toBeNull();
+
+  // The owner confirms with that first email and is still asked for age and terms.
+  await page.goto((await readMail(email)).link);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/welcome/);
+
+  const attempt = await stranger.auth.signInWithPassword({ email, password });
+  expect(attempt.error?.code).toBe("invalid_credentials");
+  expect(attempt.data.session).toBeNull();
 });
 
 test("the login page does not reveal who has an account", async ({ page }) => {

@@ -32,9 +32,11 @@ def run_job(callbacks: Callbacks, job_id: str, work: Callable[[], Outcome]) -> s
     Only Exception is caught: Modal stops a container with a BaseException and then restarts the job on
     another machine, and that must not be reported as a failure.
     """
-    callbacks.start()
     failure: WorkerError
     try:
+        callbacks.start()
+        if callbacks.cancelled.is_set():
+            raise JobCancelled
         result, usage, cost = work()
         # The heartbeat runs on while the result is delivered, then stops before anything else is said.
         callbacks.progress("finishing", 98)

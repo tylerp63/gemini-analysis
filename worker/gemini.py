@@ -175,8 +175,10 @@ class Gemini:
         high_resolution: bool = False,
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
         check: Callable[[dict[str, Any]], Any] = lambda value: value,
+        stopped: Callable[[], bool] = lambda: False,
     ) -> Any:
         """Returns `check(answer)`. An answer `check` rejects with BadOutput is asked for once more.
+        No request is sent once `stopped` returns True or the job is cancelled.
 
         Raises Truncated, WindowPastEnd, BadOutput, JobCancelled or WorkerError.
         """
@@ -198,9 +200,13 @@ class Gemini:
 
         bad_answers = 0
         for attempt in range(MAX_ATTEMPTS):
-            if self._cancelled.is_set():
+            if self._cancelled.is_set() or stopped():
                 raise JobCancelled
             reservation = self.budget.reserve(input_tokens, max_output_tokens)
+            # Reserving can wait for other requests, and one of those may have ended the job.
+            if self._cancelled.is_set() or stopped():
+                self.budget.release(reservation)
+                raise JobCancelled
             tokens: Tokens | None = None
             maybe_billed = True
             started = time.monotonic()
@@ -253,8 +259,8 @@ class Gemini:
                     raise WorkerError("AI_UNAVAILABLE", type(error).__name__) from error
                 retry_wait = None
             finally:
-                self.budget.settle(reservation, tokens, stage, maybe_billed=maybe_billed)
                 log.info("stage=%s seconds=%.1f tokens=%s", stage, time.monotonic() - started, tokens)
+                self.budget.settle(reservation, tokens, stage, maybe_billed=maybe_billed)
             self._backoff(attempt, retry_wait)
         raise AssertionError("unreachable")
 

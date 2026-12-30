@@ -6,8 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Carries "this person passed the age question and accepted the terms" across a Google sign-in, which returns
- * no such data. It holds the terms version only, never a date of birth or anything about the person.
+ * Carries "this person passed the age question and accepted the terms" across a sign-in by email or Google.
+ * It holds the terms version only, never a date of birth or anything about the person.
  */
 const COOKIE = "spf_consent";
 const MAX_AGE_SECONDS = 15 * 60;

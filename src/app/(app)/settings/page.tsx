@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { isPlanRenewing } from "@/app/(app)/_lib/renewal";
 import { requireAppUser } from "@/app/(app)/_lib/session";
 import { limits } from "@/config/plans";
+import { upgradeCredits } from "@/lib/billing/constants";
 import { getCreditBalance } from "@/lib/credits";
 import { createClient } from "@/lib/supabase/server";
 import { BillingSection } from "./billing-section";
@@ -38,6 +40,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
           <BillingSection
             subscription={settings.subscription}
             balance={settings.balance}
+            renewing={settings.renewing}
+            upgradeAdds={settings.upgradeAdds}
             hasCustomer={settings.profile.stripe_customer_id !== null}
             checkout={checkout}
             arrived={await hasArrived(checkout, settings, user.id)}
@@ -98,7 +102,7 @@ async function loadSettings(userId: string) {
       .single(),
     supabase
       .from("subscriptions")
-      .select("plan,status,current_period_end,cancel_at_period_end")
+      .select("plan,status,current_period_start,current_period_end,cancel_at_period_end")
       .eq("user_id", userId)
       .maybeSingle(),
     getCreditBalance(userId, supabase),
@@ -114,10 +118,13 @@ async function loadSettings(userId: string) {
       .limit(1),
   ]);
   for (const result of [profile, subscription, matches, videos]) if (result.error) throw result.error;
+  const { plan, current_period_start: start, current_period_end: end } = subscription.data ?? {};
   return {
     profile: profile.data!,
+    upgradeAdds: plan === "player" && start && end ? upgradeCredits(start, end, Date.now()) : null,
     subscription: subscription.data,
     balance,
+    renewing: balance.total === 0 && (await isPlanRenewing(supabase, userId)),
     matchCount: matches.count ?? 0,
     videoCount: videos.count ?? 0,
     nextVideoExpiry: videos.data?.[0]?.video_expires_at ?? null,

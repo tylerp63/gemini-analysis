@@ -150,6 +150,12 @@ class Budget:
                 self.unconfirmed_usd += reservation.amount
             self._ready.notify_all()
 
+    def release(self, reservation: Reservation) -> None:
+        """Gives back money for a request that was never sent."""
+        with self._ready:
+            self._reserved = max(0.0, self._reserved - reservation.amount)
+            self._ready.notify_all()
+
     def restore(self, tokens: Tokens, stage: str, requests: int = 1) -> None:
         """Counts work already paid for by an earlier attempt at the same job."""
         with self._ready:

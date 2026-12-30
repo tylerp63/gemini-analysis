@@ -54,17 +54,18 @@ export async function getOrCreateCustomer(user: { id: string; email: string | nu
   return winner;
 }
 
-/** Closes unpaid Checkout pages, so an old tab cannot start a second purchase. */
-export async function expireOpenSessions(
-  customerId: string,
-  shouldExpire: (session: Stripe.Checkout.Session) => boolean = () => true,
-): Promise<void> {
-  const stripe = getStripe();
-  const open = await stripe.checkout.sessions
-    .list({ customer: customerId, status: "open", limit: 100 })
+/** Unpaid Checkout pages that can still be paid. */
+export function listOpenSessions(customerId: string): Promise<Stripe.Checkout.Session[]> {
+  return getStripe()
+    .checkout.sessions.list({ customer: customerId, status: "open", limit: 100 })
     .autoPagingToArray({ limit: 500 });
+}
+
+/** Closes unpaid Checkout pages, so an old tab cannot start a second purchase. */
+export async function expireSessions(sessions: readonly Stripe.Checkout.Session[]): Promise<void> {
+  const stripe = getStripe();
   await Promise.all(
-    open.filter(shouldExpire).map(async (session) => {
+    sessions.map(async (session) => {
       try {
         await stripe.checkout.sessions.expire(session.id);
       } catch (error) {

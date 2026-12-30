@@ -1,5 +1,6 @@
 """Whole jobs: real ffmpeg, the real Gemini SDK against a local server, and recorded callbacks."""
 
+import httpx
 import pytest
 
 from worker.config import AnalysisSettings
@@ -102,6 +103,20 @@ def test_a_youtube_job_uses_source_times():
     result = app.bodies[-1]["result"]
     assert [e["t"] for e in result["events"]][::3] == [650, 700]
     assert (result["duration_seconds"], result["playback_key"]) == (None, None)
+
+
+def test_a_job_that_ended_in_the_queue_does_no_work():
+    app = App((200, {"ok": True, "applied": False}))
+    with FakeGemini(match_player([(650, "a")])) as fake:
+        assert run(fake, app, YOUTUBE) == "cancelled"
+        assert fake.requests == []
+    assert [b["type"] for b in app.bodies] == ["progress"]
+
+
+def test_a_lost_first_report_does_not_stop_the_job():
+    app = App(httpx.ConnectError("down"))
+    with FakeGemini(match_player([(650, "a")])) as fake:
+        assert run(fake, app, YOUTUBE) == "completed"
 
 
 def test_a_rejected_result_is_reported_as_a_failure():

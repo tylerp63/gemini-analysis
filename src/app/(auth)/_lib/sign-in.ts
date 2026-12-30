@@ -1,4 +1,3 @@
-import type { SignupMetadata } from "@/lib/contracts";
 import { createClient } from "@/lib/supabase/client";
 
 /** Where Google and the email link send people back to. */
@@ -30,25 +29,24 @@ export function authErrorMessage(error: { code?: string; status?: number } | nul
 }
 
 /**
- * Sends the email with a code and a link. With `metadata` it may create the account. Without it, an unknown
- * address gets the same answer as a known one, so nobody can test who has an account.
+ * Sends the email with a code and a link. Without `createAccount`, the page gives the same answer for an
+ * unknown address as for a known one. Supabase's own public endpoint still tells them apart.
  */
 export async function sendEmailCode(
   email: string,
   next: string,
-  metadata?: SignupMetadata,
+  { createAccount }: { createAccount: boolean },
 ): Promise<string | null> {
   try {
     const { error } = await createClient().auth.signInWithOtp({
       email,
       options: {
-        shouldCreateUser: Boolean(metadata),
-        data: metadata,
+        shouldCreateUser: createAccount,
         emailRedirectTo: callbackUrl(next),
       },
     });
     if (!error) return null;
-    if (!metadata && ["otp_disabled", "user_not_found"].includes(error.code ?? "")) return null;
+    if (!createAccount && ["otp_disabled", "user_not_found"].includes(error.code ?? "")) return null;
     return authErrorMessage(error);
   } catch {
     return CONNECTION;

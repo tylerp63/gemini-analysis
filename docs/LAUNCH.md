@@ -3,8 +3,8 @@
 What the owner has to do. Go in order: later steps use values from earlier ones. Keep every key in a password
 manager, never in the repository or a chat.
 
-Use separate Supabase projects, R2 buckets, Modal environments and Vercel environments for testing and for
-production. Steps 1 to 8 give a working test site. Do step 9 before anyone pays.
+Use separate Supabase projects, R2 buckets, Modal environments and Vercel projects for testing and for production.
+Steps 1 to 8 give a working test site. Do step 9 before anyone pays.
 
 ## 1. Name and domain
 
@@ -25,6 +25,10 @@ production. Steps 1 to 8 give a working test site. Do step 9 before anyone pays.
 5. [ ] **Authentication > Email templates**: paste `supabase/templates/code.html` into both **Confirm sign up** and
        **Magic link**, with the subject "Your Set Point Film code". With the default templates, people get no code.
 6. [ ] **Authentication > Sign in / Providers**: keep Email on with email confirmation on. Turn anonymous sign-ins off.
+       Supabase has no switch that keeps emailed codes but turns passwords off, and its public API accepts a password
+       at sign-up. Someone could use that to sign up with another person's address, wait for the owner to confirm it,
+       and then get in with the password. The `clear_password` trigger from the migrations prevents this by never
+       storing one. Do not remove it. Codes, links and Google do not use passwords and are not affected.
 7. [ ] **Custom SMTP** (required, because the built-in sender is only for testing): verify your sending domain
        with a mail provider, including its SPF, DKIM and DMARC records. For Resend use host `smtp.resend.com`, port
        `465`, user `resend` and an API key as the password. Then raise the email rate limit under
@@ -55,13 +59,15 @@ production. Steps 1 to 8 give a working test site. Do step 9 before anyone pays.
 
 ## 4. Stripe in test mode
 
-1. [ ] Put the test secret key (`sk_test_...`) in `.env.local` as `STRIPE_SECRET_KEY`, and set `NEXT_PUBLIC_APP_URL` to
+1. [ ] Create a [sandbox](https://docs.stripe.com/sandboxes) for this app alone. A test account shared with another
+       product sends each product's events to the other's webhook. Copy its test secret key.
+2. [ ] Put the test secret key (`sk_test_...`) in `.env.local` as `STRIPE_SECRET_KEY`, and set `NEXT_PUBLIC_APP_URL` to
        the test site's address.
-2. [ ] Run `npm run stripe:setup`. It creates the products, prices and the billing portal settings, and prints three
+3. [ ] Run `npm run stripe:setup`. It creates the products, prices and the billing portal settings, and prints three
        price ids and a list of events.
-3. [ ] In Stripe, add a webhook endpoint at `https://<test site>/api/stripe/webhook` with exactly those events. Copy
+4. [ ] In Stripe, add a webhook endpoint at `https://<test site>/api/stripe/webhook` with exactly those events. Copy
        its signing secret.
-4. [ ] After step 6, pay with card `4242 4242 4242 4242`: buy a plan, buy an extra match, upgrade, cancel, and refund
+5. [ ] After step 6, pay with card `4242 4242 4242 4242`: buy a plan, buy an extra match, upgrade, cancel, and refund
        the extra match. Check the credits in Settings after each.
 
 To test locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and use the secret it prints.
@@ -78,9 +84,14 @@ To test locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`,
 
 ## 6. Vercel
 
+Make two projects from the same repository, one for the test site and one for the real site, and do these steps in each.
+The test site is the **Production** deployment of its own project, not a Preview: Vercel runs cron jobs only on
+Production, and the clean-up in step 6 is one.
+
 1. [ ] Import the repository. The framework is detected; no build settings need changing. Selling something needs a
        paid Vercel plan, because Hobby is for non-commercial use.
-2. [ ] Add the variables below, for Production and Preview separately. `.env.example` explains each one.
+2. [ ] Add the variables below for Production, using each site's own keys. `.env.example` explains each one.
+       `WORKER_MODE=mock` is refused when `VERCEL_ENV` is `production`, so the test site also needs a Modal worker.
 
    | Needed for the build as well | Only while running |
    | --- | --- |
@@ -94,8 +105,8 @@ To test locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`,
 
    Deploy again after changing one in the left column. The security policy is built from them.
 3. [ ] Add the domain. `NEXT_PUBLIC_APP_URL` must be the address people use, without a slash at the end.
-4. [ ] The worker must be able to reach `NEXT_PUBLIC_APP_URL`. Vercel's deployment protection blocks it on preview
-       addresses, so give the test site its own unprotected domain.
+4. [ ] The worker must be able to reach `NEXT_PUBLIC_APP_URL`, so Vercel's deployment protection must not cover that
+       address. Give the test site its own domain too.
 5. [ ] Open `/api/health`. Every check except `email` should say `ok`. It checks that the database answers and that the
        other services have settings, not that their keys work.
 6. [ ] **Settings > Cron jobs** should list `/api/cron/maintenance` once a day. Run it by hand once and check that
@@ -134,10 +145,12 @@ The app is in test mode on purpose, with two locks. Open them only after steps 7
 3. [ ] The setup script refuses live keys. To create the live products, prices and portal settings, change
        `assertTestKey` in `src/lib/billing/setup.ts` to accept a live key, run it once with the live key, and change it
        back. The portal settings must come from the script, because the app looks for the tag it sets.
-4. [ ] Add a live webhook endpoint with the same events. Live and test have different signing secrets and price ids.
-5. [ ] In Vercel Production, set the live key, webhook secret and price ids, and `ALLOW_LIVE_STRIPE=true`. Without it the
-       app refuses to start with a live key.
-6. [ ] Buy one extra match with a real card, analyze a match, and refund it.
+4. [ ] In Stripe's Checkout settings, limit customers to one subscription and send them to `https://<your domain>/settings`
+       to manage it. The app already closes extra Checkout pages; this is a second guard against paying for two plans.
+5. [ ] Add a live webhook endpoint with the same events. Live and test have different signing secrets and price ids.
+6. [ ] In the real site's Vercel project, set the live key, webhook secret and price ids, and
+       `ALLOW_LIVE_STRIPE=true`. Without it the app refuses to start with a live key.
+7. [ ] Buy one extra match with a real card, analyze a match, and refund it.
 
 ## 10. On the day
 

@@ -101,7 +101,7 @@ def run_ffmpeg(
     expected_seconds: float | None = None,
     on_progress: Callable[[float], None] = lambda fraction: None,
     cancelled: threading.Event | None = None,
-    timeout: float = 4 * 3600,
+    timeout: float,
 ) -> None:
     """Runs ffmpeg, reports the finished fraction, and stops it when the job is cancelled."""
     command = [
@@ -141,6 +141,11 @@ def run_ffmpeg(
             log.error("ffmpeg exit %s: %s", code, tail)
             full = "No space left" in tail or code < 0
             raise WorkerError("INTERNAL" if full else "VIDEO_INVALID", f"ffmpeg exit {code}")
+
+
+def transcode_timeout(length: float) -> float:
+    """Seconds allowed for re-encoding `length` seconds of video: from half an hour to four hours."""
+    return min(4 * 3600.0, max(1800.0, 3 * length))
 
 
 # Fits the picture in 720p without enlarging it. Portrait video keeps its shape. Sizes must be even.
@@ -192,6 +197,7 @@ def make_playback(
         expected_seconds=length,
         on_progress=on_progress,
         cancelled=cancelled,
+        timeout=transcode_timeout(length),
     )  # fmt: skip
     if not output.exists() or output.stat().st_size == 0:
         raise WorkerError("WINDOW_INVALID", "nothing was in the window")
@@ -226,6 +232,7 @@ def make_analysis_copy(
             "-c:a", "aac", "-b:a", f"{audio_kbps}k", "-ac", "1", *_CLEAN, str(output),
         ],
         cancelled=cancelled,
+        timeout=transcode_timeout(duration),
     )  # fmt: skip
     if output.stat().st_size > max_bytes:
         raise WorkerError("INTERNAL", "the analysis copy is still too large")

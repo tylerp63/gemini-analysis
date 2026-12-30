@@ -5,7 +5,7 @@ import type { MaintenanceResponse } from "@/lib/contracts";
 import { logError } from "@/lib/http";
 import { deleteMatchObjects, deleteUserObjects } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { failJob, staleCutoff } from "./jobs";
+import { failJob, staleJobs } from "./jobs";
 
 const BATCH = 500;
 const HOUR = 3_600_000;
@@ -47,8 +47,7 @@ export async function runMaintenance(): Promise<{ result: MaintenanceResponse; f
     db
       .from("jobs")
       .select("id")
-      .in("status", ["queued", "running"])
-      .lt("heartbeat_at", staleCutoff())
+      .or(staleJobs())
       .order("heartbeat_at")
       .limit(BATCH),
     (job) => failJob(job.id, "STALE"),
@@ -65,6 +64,17 @@ export async function runMaintenance(): Promise<{ result: MaintenanceResponse; f
       .order("video_expires_at")
       .limit(BATCH),
     async (match) => {
+      // A highlight job would store its clip after the files are gone. No new one can start on expired video,
+      // so the next run takes this match.
+      const active = await db
+        .from("jobs")
+        .select("id")
+        .eq("match_id", match.id)
+        .in("status", ["queued", "running"])
+        .limit(1);
+      if (active.error) throw active.error;
+      if (active.data.length > 0) return false;
+
       await deleteMatchObjects(match.user_id, match.id);
       const { error } = await db
         .from("matches")
@@ -91,21 +101,29 @@ export async function runMaintenance(): Promise<{ result: MaintenanceResponse; f
       .order("updated_at")
       .limit(BATCH),
     async (match) => {
-      await deleteMatchObjects(match.user_id, match.id);
-      const { data, error } = await db
+      const status = match.status === "failed" ? "failed" : "draft";
+      // The row goes first here. An analysis that started since the select no longer matches, and one that starts
+      // later finds no size and returns its credit. The key stays until the files are gone, so that a run that is
+      // cut off is repeated a day later.
+      const claimed = await db
         .from("matches")
-        .update({
-          source_key: null,
-          source_bytes: null,
-          upload_id: null,
-          status: match.status === "failed" ? "failed" : "draft",
-        })
+        .update({ source_bytes: null, upload_id: null, status })
         .eq("id", match.id)
         .eq("status", match.status)
         .lt("updated_at", cutoff)
         .select("id");
+      if (claimed.error) throw claimed.error;
+      if (claimed.data.length === 0) return false;
+      await deleteMatchObjects(match.user_id, match.id);
+      const { error } = await db
+        .from("matches")
+        .update({ source_key: null })
+        .eq("id", match.id)
+        .eq("status", status)
+        .is("source_bytes", null)
+        .is("upload_id", null);
       if (error) throw error;
-      return data.length > 0;
+      return true;
     },
   );
 

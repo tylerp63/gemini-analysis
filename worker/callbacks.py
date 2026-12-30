@@ -64,7 +64,8 @@ class Callbacks:
     # --- Progress --------------------------------------------------------------------------------------
 
     def start(self) -> None:
-        self._changed.set()
+        """Reports once before any work, so a job that ended while it was queued sets `cancelled` now."""
+        self._send_progress(*self._state)
         self._thread = threading.Thread(target=self._run, name="heartbeat", daemon=True)
         self._thread.start()
 

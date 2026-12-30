@@ -1,9 +1,11 @@
 """The pipeline with the real google-genai SDK against a local server. No test here calls Google."""
 
 import threading
+import time
 
 import pytest
 
+from worker import pipeline
 from worker.config import AnalysisSettings
 from worker.errors import JobCancelled, WorkerError
 from worker.gemini import Gemini, Media
@@ -211,6 +213,51 @@ def test_cancelling_sends_nothing_more():
     with FakeGemini(match_player(TIMES)) as fake, pytest.raises(JobCancelled):
         run(fake, cancelled=cancelled)
     assert fake.requests == []
+
+
+def test_a_failed_segment_stops_its_running_neighbors():
+    running = threading.Barrier(3)
+
+    def answer(body):
+        if stage_of(body) == "identify":
+            return 200, reply(raw_identity(600))
+        if clip_of(body)[1] - clip_of(body)[0] > 300:
+            running.wait(10)
+        if clip_of(body)[0] == 600:
+            return api_error(403, "PERMISSION_DENIED")
+        time.sleep(0.5)
+        return 200, reply("{", finish="MAX_TOKENS")
+
+    with FakeGemini(answer) as fake, pytest.raises(WorkerError) as caught:
+        run(fake)
+    assert caught.value.code == "VIDEO_UNAVAILABLE"
+    assert fake.stages().count("tag") == 3
+
+
+def test_a_segment_waiting_for_money_is_not_sent_after_a_failure():
+    def answer(body):
+        if stage_of(body) == "identify":
+            return 200, reply(raw_identity(600))
+        time.sleep(0.5)
+        return api_error(403, "PERMISSION_DENIED")
+
+    # Enough for one tagging request at a time.
+    with FakeGemini(answer) as fake, pytest.raises(WorkerError) as caught:
+        run(fake, cap=1.3)
+    assert caught.value.code == "VIDEO_UNAVAILABLE"
+    assert fake.stages().count("tag") == 1
+
+
+def test_the_real_failure_is_reported_when_a_stopped_neighbor_ends_first(monkeypatch):
+    real_wait = pipeline.wait
+
+    def stopped_first(futures, **options):
+        done, _ = real_wait(futures)
+        chosen = {f for f in done if isinstance(f.exception(), JobCancelled)}
+        return chosen or done, set(futures) - chosen
+
+    monkeypatch.setattr(pipeline, "wait", stopped_first)
+    test_a_failed_segment_stops_its_running_neighbors()
 
 
 def test_a_restarted_job_does_not_pay_twice():

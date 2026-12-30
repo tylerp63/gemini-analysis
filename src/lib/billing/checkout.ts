@@ -6,7 +6,7 @@ import { appUrl } from "@/lib/env.public";
 import { stripeEnv } from "@/lib/env";
 import { ApiError } from "@/lib/http";
 import { INTEGRATION_IDENTIFIER, isLiveStatus, PORTAL_APP_TAG } from "./constants";
-import { expireOpenSessions, getCustomerId, getOrCreateCustomer } from "./customers";
+import { expireSessions, getCustomerId, getOrCreateCustomer, listOpenSessions } from "./customers";
 import { getStripe } from "./stripe";
 import { findPlanSubscription, type PlanSubscription } from "./subscriptions";
 
@@ -28,7 +28,7 @@ export async function startCheckout(
     if (current && isLiveStatus(current.subscription.status)) {
       return planChangeUrl(customer, current, item);
     }
-    await expireOpenSessions(customer, (session) => session.mode === "subscription");
+    await expireSessions(await openPlanSessions(customer));
   }
 
   const session = await stripe.checkout.sessions.create({
@@ -40,8 +40,28 @@ export async function startCheckout(
     cancel_url: `${appUrl()}/settings?checkout=canceled#billing`,
     integration_identifier: INTEGRATION_IDENTIFIER,
   });
-  if (!session.url) throw new Error("Stripe returned no Checkout address.");
-  return session.url;
+  const { url } = item === "extra" ? session : await keepNewestPlanSession(customer, session);
+  if (!url) throw new Error("Stripe returned no Checkout address.");
+  return url;
+}
+
+async function openPlanSessions(customer: string): Promise<Stripe.Checkout.Session[]> {
+  return (await listOpenSessions(customer)).filter((session) => session.mode === "subscription");
+}
+
+/**
+ * Two requests at the same moment can both find nothing open and both create a page. Each looks again
+ * afterwards and closes all but the newest, so they agree on one page and only that one can be paid.
+ */
+async function keepNewestPlanSession(
+  customer: string,
+  created: Stripe.Checkout.Session,
+): Promise<Stripe.Checkout.Session> {
+  const [newest = created, ...older] = (await openPlanSessions(customer)).sort(
+    (a, b) => b.created - a.created || (a.id < b.id ? 1 : -1),
+  );
+  await expireSessions(older);
+  return newest;
 }
 
 /** The Customer Portal, for payment methods, invoices, plan changes and cancellation. */

@@ -16,11 +16,13 @@ import {
   type TacticalSummary,
   type TeamId,
 } from "@/lib/contracts";
+import { workerMode } from "@/lib/env";
 import { presignPlayback } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   aggregateTrends,
   computeMatchStats,
+  isOverruled,
   type SeasonTrends,
   type SetSummary,
   type TrendMatch,
@@ -208,7 +210,11 @@ export async function getMatchReport(userId: string, matchId: string): Promise<M
   };
 }
 
-/** What a stranger with the link may see. No owner id, no "my team" or "my player", no storage keys. */
+/**
+ * What a stranger with the link may see. No "my team" or "my player", and no owner id or storage key, except that
+ * the address of a shared upload contains both. The ids are random and give no access. That address works until
+ * it expires, up to an hour, even if the link is turned off in the meantime. Deleting the video ends it at once.
+ */
 export interface SharedReport {
   match: {
     title: string | null;
@@ -225,7 +231,10 @@ export interface SharedReport {
   /** YouTube is always included. An uploaded file is included only if the owner turned that on. */
   video: MatchVideo | null;
 }
-export type SharedEvent = Omit<MatchEventRow, "match_id" | "original" | "created_at" | "deleted_at">;
+export type SharedEvent = Omit<
+  MatchEventRow,
+  "match_id" | "source" | "original" | "created_at" | "deleted_at"
+>;
 
 export function hashShareToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -275,15 +284,23 @@ export async function getSharedReport(token: string): Promise<SharedReport | nul
       team_b: match.team_b,
       tactical_summary: match.tactical_summary,
     },
-    events: events.map(({ match_id: _m, original: _o, created_at: _c, deleted_at: _d, ...e }) => e),
+    // The page does not learn what a person changed, so claims that a correction overruled are left out here.
+    events: events.map((event) => {
+      const { match_id: _m, source: _s, original: _o, created_at: _c, deleted_at: _d, ...shared } = event;
+      return isOverruled(event, events) ? { ...shared, point_winner: null } : shared;
+    }),
     stats: computeMatchStats(events),
     video,
   };
 }
 
-/** The user's own line across all finished matches. Matches without a chosen player are in `skipped`. */
+/**
+ * The user's own line across all finished matches. Matches without a chosen player are in `skipped`. Simulated
+ * matches count only where every match is simulated, which is local work and tests.
+ */
 export async function getTrends(userId: string): Promise<SeasonTrends> {
   type Row = Omit<TrendMatch, "stats"> & { players: MatchStats["players"] | null };
+  const shown = workerMode() === "mock" ? [true, false] : [false];
   const rows = await readAllRows<Row>((id, size) =>
     createAdminClient()
       .from("matches")
@@ -291,6 +308,7 @@ export async function getTrends(userId: string): Promise<SeasonTrends> {
       .select("id,title,match_date,created_at,my_team,my_player,players:stats->players")
       .eq("user_id", userId)
       .eq("status", "ready")
+      .in("is_simulated", shown)
       .gt("id", id)
       .order("id")
       .limit(size)

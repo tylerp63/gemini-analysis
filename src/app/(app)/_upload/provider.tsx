@@ -122,6 +122,8 @@ export function UploadProvider({ userId, children }: { userId: string; children:
               message: known?.message ?? "We could not start the analysis. Try again.",
             },
           });
+          // The balance on screen is out of date.
+          if (known?.code === "NO_CREDITS") router.refresh();
           return;
         }
       }

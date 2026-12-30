@@ -1,3 +1,4 @@
+import { RENEWING_TEXT } from "@/app/(app)/_lib/renewal";
 import { Badge } from "@/components/ui";
 import { extraMatch, formatPrice, type PaidPlanId, plans } from "@/config/plans";
 import { isLiveStatus } from "@/lib/billing/constants";
@@ -18,17 +19,23 @@ type Subscription = Pick<
 interface BillingSectionProps {
   subscription: Subscription | null;
   balance: CreditBalance;
+  /** Nothing is left because the credits of a new billing period have not arrived yet. */
+  renewing: boolean;
+  /** Extra matches an upgrade would give now. Null when there is nothing to upgrade. */
+  upgradeAdds: number | null;
   hasCustomer: boolean;
   checkout: CheckoutReturn | null;
   arrived: boolean;
 }
 
 export function BillingSection(props: BillingSectionProps) {
-  const { balance, hasCustomer, checkout, arrived } = props;
+  const { balance, renewing, upgradeAdds, hasCustomer, checkout, arrived } = props;
   const subscription =
     props.subscription && isLiveStatus(props.subscription.status) ? props.subscription : null;
   const plan = plans[subscription?.plan ?? "free"];
   const otherPlan: PaidPlanId = subscription?.plan === "player" ? "plus" : "player";
+
+  const canChange = subscription?.status === "active" && !subscription.cancel_at_period_end;
 
   return (
     <div>
@@ -51,14 +58,14 @@ export function BillingSection(props: BillingSectionProps) {
         <div className="grid content-start gap-1">
           <h3 className="text-sm text-muted">Available</h3>
           <p className="tnum text-lg font-semibold">{countMatches(balance.total)}</p>
-          <BalanceNote balance={balance} />
+          <BalanceNote balance={balance} renewing={renewing} />
         </div>
       </div>
 
       <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-start">
         {subscription ? (
           <>
-            {subscription.status === "active" && !subscription.cancel_at_period_end && (
+            {canChange && (
               <BillingButton action={otherPlan}>
                 {otherPlan === "plus" ? "Upgrade" : "Switch"} to {plans[otherPlan].name}
               </BillingButton>
@@ -85,6 +92,13 @@ export function BillingSection(props: BillingSectionProps) {
           Buy {extraMatch.credits} extra match, {formatPrice(extraMatch.priceUsd)}
         </BillingButton>
       </div>
+      {canChange && upgradeAdds !== null && (
+        <p className="mt-3 text-sm text-muted">
+          {upgradeAdds > 0
+            ? `Upgrading now adds ${countMatches(upgradeAdds)} for the rest of this period, then you get ${plans.plus.creditsPerPeriod} a month.`
+            : `This period is almost over, so upgrading now adds no matches until your plan renews.`}
+        </p>
+      )}
       <p className="mt-3 text-sm text-muted">
         {subscription
           ? "Changes, cancellation and payment details open on Stripe."
@@ -120,13 +134,14 @@ function PlanNote({ subscription }: { subscription: Subscription | null }) {
   return text ? <p className="text-sm text-muted">{text}</p> : null;
 }
 
-function BalanceNote({ balance }: { balance: CreditBalance }) {
+function BalanceNote({ balance, renewing }: { balance: CreditBalance; renewing: boolean }) {
   const lines: string[] = [];
   if (balance.nextExpiry) {
     lines.push(`${countMatches(balance.nextExpiry.credits)} to use by ${formatDate(balance.nextExpiry.at)}.`);
   }
   if (balance.purchased > 0) lines.push(`${countMatches(balance.purchased)} with no expiry date.`);
   if (balance.trialAvailable) lines.push("Your free 10-minute analysis is still available.");
+  if (renewing) lines.push(RENEWING_TEXT);
   if (lines.length === 0) lines.push("Choose a plan or buy one match to analyze your next video.");
   return (
     <ul className="grid gap-0.5 text-sm text-muted">

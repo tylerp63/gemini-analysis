@@ -104,6 +104,20 @@ def test_a_finished_job_stops_the_work():
     callbacks.stop()
 
 
+def test_the_first_report_is_sent_before_start_returns():
+    class Slow(App):
+        def __call__(self, request):
+            time.sleep(0.2)
+            return super().__call__(request)
+
+    app = Slow((200, {"ok": True, "applied": False}))
+    callbacks = app.callbacks()
+    callbacks.start()
+    assert callbacks.cancelled.is_set()
+    callbacks.stop()
+    assert len(app.bodies) == 1
+
+
 def test_one_missing_route_does_not_stop_the_work():
     app = App((404, {}), (200, {"applied": True}), (404, {}), (404, {}))
     callbacks = app.callbacks()

@@ -6,6 +6,7 @@ import { MatchStatusView } from "@/components/film/match-status";
 import { Report } from "@/components/film/report";
 import type { FilmVideo } from "@/components/film/types";
 import { getMatchReport, type MatchReport } from "@/lib/matches";
+import { hasStoredSource } from "@/lib/matches/uploads";
 
 interface MatchPageProps {
   params: Promise<{ id: string }>;
@@ -53,7 +54,15 @@ export default async function MatchPage({ params }: MatchPageProps) {
             my_team: match.my_team,
             my_player: match.my_player,
           }}
-          events={report.events.map(({ match_id: _m, original: _o, created_at: _c, source: _s, ...event }) => event)}
+          events={report.events.map(({ match_id: _m, original, created_at: _c, ...event }) => ({
+            ...event,
+            original: original && {
+              team: original.team,
+              action: original.action,
+              result: original.result,
+              point_winner: original.point_winner,
+            },
+          }))}
           video={filmVideo(report)}
           videoDeletedAt={match.video_deleted_at ?? match.video_expires_at}
           extras={{
@@ -70,6 +79,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
           status={match.status}
           job={report.job}
           simulated={match.is_simulated}
+          sourceAvailable={match.source_type === "youtube" || hasStoredSource(match)}
         />
       )}
     </main>

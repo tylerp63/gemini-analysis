@@ -86,8 +86,13 @@ export const limits = {
   retention: {
     videoDays: 90,
     abandonedUploadHours: 24,
+    /** A running job that reports nothing for this long has died. */
     staleJobMinutes: 30,
+    /** A job that waits for a free worker reports nothing until it starts. */
+    queuedJobHours: 6,
   },
+  /** Per user in 24 hours. A failed analysis is refunded, but the worker has often been paid for by then. */
+  daily: { analysisStarts: 10, unusableVideos: 4 },
   /** Refunding a monthly credit after its period ended gives a replacement that lasts this long. */
   expiredRefundDays: 30,
 } as const;

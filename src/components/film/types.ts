@@ -1,6 +1,6 @@
 import type { HighlightRow, ShareLinkUserRow, StoredTeam } from "@/lib/contracts";
 import type { MatchVideo, SharedReport } from "@/lib/matches";
-import type { TeamId, VolleyballEvent } from "@/lib/volleyball";
+import type { CorrectedEvent, TeamId } from "@/lib/volleyball";
 
 /** The match fields the report reads. On shared pages `id`, `my_team` and `my_player` are null. */
 export type ReportMatch = SharedReport["match"] & {
@@ -10,7 +10,7 @@ export type ReportMatch = SharedReport["match"] & {
 };
 
 /** The contact fields the report reads. `match_events` rows satisfy this. */
-export type ReportEvent = VolleyballEvent;
+export type ReportEvent = CorrectedEvent;
 
 /** What plays in the film room. */
 export type FilmVideo =

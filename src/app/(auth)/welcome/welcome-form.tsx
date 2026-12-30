@@ -11,7 +11,7 @@ import { TermsCheckbox } from "../_components/terms-checkbox";
 import { acceptTerms, signOut } from "../_lib/actions";
 import type { BirthDate } from "../_lib/age";
 
-/** For someone who signed in with Google before answering the age question. Nothing in the app opens until this is done. */
+/** For someone who signed in with no answer to the age question on record. Nothing in the app opens until this is done. */
 export function WelcomeForm({ next }: { next: string }) {
   const router = useRouter();
   const [birth, setBirth] = useState<BirthDate | null>(null);

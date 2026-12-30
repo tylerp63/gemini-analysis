@@ -137,6 +137,12 @@ test("an uploaded match gives video, highlight clips and a clean delete", async 
   await expect(score(page)).toBeVisible({ timeout: 30_000 });
   const matchId = page.url().split("/").pop()!;
 
+  // The finished upload does not stand in the way of the next match.
+  await page.getByRole("link", { name: "Matches", exact: true }).click();
+  await page.getByRole("link", { name: "New match" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New match" })).toBeVisible();
+  await page.goto(`/matches/${matchId}`);
+
   // The original goes away once the playback copy exists.
   await expect
     .poll(() => storedKeys(`users/${user.id}/`))

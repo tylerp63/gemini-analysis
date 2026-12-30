@@ -20,7 +20,7 @@ import { EventDialog, type EventDraft } from "./event-dialog";
 import { HighlightsView, useHighlightPolling } from "./highlights-view";
 import { type PlannedClip, reelStep } from "./model/clips";
 import { changedFields } from "./model/edits";
-import { contactAt, LEAD_IN_SECONDS, NO_FILTER, type PlayFilter, skipDeadTime } from "./model/plays";
+import { contactAt, LEAD_IN_SECONDS, nextRallyNumber, NO_FILTER, type PlayFilter, skipDeadTime } from "./model/plays";
 import { MomentumView } from "./momentum-view";
 import { NotesView } from "./notes-view";
 import { PlaysView } from "./plays-view";
@@ -182,15 +182,22 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
     const rally = last && stats.rallies.find((item) => item.set_number === last.set_number && item.rally_number === last.rally_number);
     // Long after a finished rally, the new contact most likely starts the next one.
     const startsNext = Boolean(rally?.point_winner && time > rally.end_t + 4);
+    // Before the first contact, it is a rally that was missed at the start.
+    const first = last ? undefined : stats.rallies[0];
     setDraft({
       event: null,
       values: {
-        set_number: last?.set_number ?? 1,
-        rally_number: (last?.rally_number ?? 1) + (startsNext ? 1 : 0),
+        set_number: last?.set_number ?? first?.set_number ?? 1,
+        rally_number:
+          last && startsNext
+            ? nextRallyNumber(stats.rallies, last.set_number, last.rally_number)
+            : first
+              ? nextRallyNumber(stats.rallies, first.set_number, 0)
+              : (last?.rally_number ?? 1),
         t: Math.min(match.window_end, Math.max(match.window_start, Math.round(time * 10) / 10)),
         team: me?.team ?? "team_a",
         player: me?.label ?? null,
-        action: startsNext ? "serve" : "attack",
+        action: startsNext || first ? "serve" : "attack",
         result: "in_play",
         point_winner: null,
         zone_from: null,

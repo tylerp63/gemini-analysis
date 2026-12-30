@@ -62,13 +62,15 @@ export interface TestUser {
 export async function signIn(page: Page, options: { credits?: number; next?: string } = {}): Promise<TestUser> {
   const db = admin();
   const email = newEmail();
-  const created = await db.auth.admin.createUser({
-    email,
-    email_confirm: true,
-    user_metadata: { age_confirmed: true, terms_version: site.termsVersion },
-  });
+  const created = await db.auth.admin.createUser({ email, email_confirm: true });
   if (created.error) throw created.error;
   const id = created.data.user.id;
+  const now = new Date().toISOString();
+  const onboarded = await db
+    .from("profiles")
+    .update({ age_confirmed_at: now, terms_accepted_at: now, terms_version: site.termsVersion })
+    .eq("id", id);
+  if (onboarded.error) throw onboarded.error;
   if (options.credits) {
     const granted = await db.rpc("grant_credits", {
       p_user: id,

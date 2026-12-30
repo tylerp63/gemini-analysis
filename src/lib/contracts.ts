@@ -454,17 +454,6 @@ export const profileUpdateSchema = z.strictObject({
 });
 export type ProfileUpdate = z.output<typeof profileUpdateSchema>;
 
-/**
- * Sent as `options.data` in `supabase.auth.signUp`. The signup trigger reads these keys and stamps
- * `age_confirmed_at` and `terms_accepted_at`. Never put the date of birth here. OAuth signups carry no such
- * data: the server must set those columns before the person can use the app.
- */
-export interface SignupMetadata {
-  display_name?: string;
-  age_confirmed: true;
-  terms_version: string;
-}
-
 export interface HealthResponse {
   status: "ok" | "degraded";
   checks: Record<string, "ok" | "error" | "not_configured">;

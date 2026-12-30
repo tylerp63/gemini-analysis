@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { JOB_USER_COLUMNS, SHARE_LINK_USER_COLUMNS } from "@/lib/contracts";
 import { as, asUser, call, createMatch, createUser, grant, reserve, samplePayload, server } from "./helpers";
@@ -162,27 +162,49 @@ describe("functions", () => {
          where p.pronamespace = 'public'::regnamespace`,
       ),
     );
-    expect(new Set(rows.map((row) => row.name)).size).toBe(11);
+    expect(new Set(rows.map((row) => row.name)).size).toBe(12);
     expect(rows.filter((row) => row.allowed)).toEqual([]);
     expect(rows.every((row) => row.config?.includes('search_path=""'))).toBe(true);
-    expect(rows.filter((row) => !row.definer).every((row) => row.name === "set_updated_at")).toBe(true);
+    expect(new Set(rows.filter((row) => !row.definer).map((row) => row.name))).toEqual(
+      new Set(["set_updated_at", "clear_password"]),
+    );
   });
 });
 
 describe("accounts", () => {
-  it("creates a profile from signup data", async () => {
-    const id = await createUser({ display_name: " Sam ", age_confirmed: true, terms_version: "v1" });
+  it("creates a profile with a name, and takes no age or terms from signup data", async () => {
+    const id = await createUser({ display_name: " Sam ", age_confirmed: true, terms_version: "forged" });
     const [profile] = await server("select * from public.profiles where id = $1", [id]);
-    expect(profile).toMatchObject({ display_name: "Sam", terms_version: "v1", email_reports: true });
-    expect(profile!.age_confirmed_at).toBeInstanceOf(Date);
-    expect(profile!.terms_accepted_at).toBeInstanceOf(Date);
+    expect(profile).toMatchObject({
+      display_name: "Sam",
+      email_reports: true,
+      age_confirmed_at: null,
+      terms_accepted_at: null,
+      terms_version: null,
+    });
   });
 
-  it("leaves age and terms empty for signups without them", async () => {
+  it("shortens long names", async () => {
     const id = await createUser({ full_name: "x".repeat(200) });
     const [profile] = await server("select * from public.profiles where id = $1", [id]);
-    expect(profile).toMatchObject({ age_confirmed_at: null, terms_accepted_at: null });
     expect(profile!.display_name).toHaveLength(80);
+  });
+
+  it("never stores a password", async () => {
+    const id = randomUUID();
+    const stored = await as("postgres", null, async (db) => {
+      const read = "returning encrypted_password";
+      const added = await db.query(
+        `insert into auth.users (id, email, encrypted_password) values ($1, $2, 'hash') ${read}`,
+        [id, `${id}@example.test`],
+      );
+      const changed = await db.query(
+        `update auth.users set encrypted_password = 'hash' where id = $1 ${read}`,
+        [id],
+      );
+      return [...added.rows, ...changed.rows];
+    });
+    expect(stored).toEqual([{ encrypted_password: null }, { encrypted_password: null }]);
   });
 
   it("deletes everything with the user", async () => {

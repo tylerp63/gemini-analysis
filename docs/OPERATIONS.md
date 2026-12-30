@@ -39,7 +39,17 @@ again the next day. It handles 500 items of each kind per run, so run it again i
 is right and that `WORKER_SHARED_SECRET` is the same on both sides. A 401 in Modal's logs means the secrets differ.
 
 **Jobs run but the report never arrives (`STALE`).** The worker cannot reach `/api/worker/callback`. Check
-`NEXT_PUBLIC_APP_URL` and that no deployment protection is in front of it.
+`NEXT_PUBLIC_APP_URL` and that no deployment protection is in front of it. A job that never started is failed after 6
+hours instead of 30 minutes.
+
+**Matches stay queued for a long time.** Modal runs 8 analyses and 8 highlight jobs at once and the rest wait. Raise
+`max_containers` in `worker/app.py` if the Modal and Gemini quotas allow it.
+
+**Someone cannot start an analysis (429).** The daily limits are in `src/config/plans.ts`. To clear them for one person:
+
+```sql
+delete from rate_limits where key in ('analysisStarts:<user id>', 'unusableVideos:<user id>');
+```
 
 **`AI_UNAVAILABLE`.** Gemini refused or was overloaded after retries. Check quota and billing in Google AI Studio. A new
 `GEMINI_MODEL` needs a rate in `worker/pricing.py`.
@@ -63,9 +73,10 @@ Give someone credits, for example as an apology. The last value must be new each
 select grant_credits('<user id>', 'adjustment', 1, now() + interval '90 days', 'support:<ticket>');
 ```
 
-**Refund.** Refund in Stripe. A full refund of an extra match takes back the credit if it is unspent. A refund of a
-subscription payment changes no credits; cancel the plan too if that is intended. A dispute you win does not give the
-credit back by itself: use the command above. Early fraud warnings are not handled; watch them in Stripe.
+**Refund.** Refund in Stripe. A full refund of an extra match takes back the credit if it is unspent. A full refund of
+a plan payment takes back the unspent credits that payment gave. A partial refund changes no credits. A refund does not
+end the plan, so cancel that separately if you mean to. For a goodwill refund, or a dispute you win, give the credits
+back with the command above. Early fraud warnings are not handled; watch them in Stripe.
 
 **Someone wants a video of them removed.** With a share link, take the part after `/s/`, then:
 
@@ -74,12 +85,25 @@ select match_id, user_id from share_links where token_hash = encode(sha256('<tok
 update share_links set revoked_at = now() where match_id = '<match id>';
 ```
 
-To delete the video but keep the report, set `video_expires_at = now()` on the match and run the clean-up.
+A page that is already open can play the video for up to an hour after that. Deleting the video ends access at once. To
+do that but keep the report, set `video_expires_at = now()` on the match and run the clean-up. It skips a match while a
+highlight job is running, so run it again if the match still has no `video_deleted_at`.
 
 **Close an account.** The person can do it in Settings. If you must: cancel the subscription in Stripe, then delete
 the user in Supabase Auth. Rows go with it, and the next clean-up removes the files.
 
 **A child under 13 has an account.** Close it as above and run the clean-up at once.
+
+## Known limits
+
+**The free analysis can be repeated.** Someone who deletes their account and signs up again with the same address gets
+another free analysis. This is accepted: stopping it would mean keeping a fingerprint of the email addresses of deleted
+accounts, some of them minors, and a second address gets around it anyway. Each one costs an analysis of up to 10
+minutes.
+
+**Whether an address has an account can be tested.** Our login page does not show it, but Supabase's public sign-in
+address answers differently for an unknown one. Testing a known address also sends its owner an email. Supabase's CAPTCHA
+setting would slow down scripts, but needs a widget on the login and signup pages and a change to the security policy.
 
 ## Changing secrets
 

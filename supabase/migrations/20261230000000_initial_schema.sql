@@ -233,9 +233,8 @@ create trigger jobs_updated_at before update on public.jobs
 create trigger highlights_updated_at before update on public.highlights
   for each row execute function public.set_updated_at();
 
--- Creates the profile for a new account. Age and terms come from the signup form's metadata (see
--- SignupMetadata in src/lib/contracts.ts). OAuth signups have none, so both stay null until the server
--- records them.
+-- Creates the profile for a new account. Age and terms stay null here, whatever the signup data says: anyone
+-- can type someone else's address. The server records them once the person has signed in.
 create function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -245,22 +244,32 @@ as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   v_name text := coalesce(meta ->> 'display_name', meta ->> 'full_name', meta ->> 'name');
-  v_terms text := nullif(left(meta ->> 'terms_version', 40), '');
 begin
-  insert into public.profiles (id, display_name, age_confirmed_at, terms_accepted_at, terms_version)
-  values (
-    new.id,
-    nullif(left(trim(v_name), 80), ''),
-    case when meta ->> 'age_confirmed' = 'true' then now() end,
-    case when v_terms is not null then now() end,
-    v_terms
-  );
+  insert into public.profiles (id, display_name)
+  values (new.id, nullif(left(trim(v_name), 80), ''));
   return new;
 end;
 $$;
 
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- People sign in with an emailed code or Google, but Supabase's public API still accepts a password. Without
+-- this, someone could sign up with another person's address and a password, and get in once the owner of the
+-- address confirms it. No password is ever stored, so signing in with one always fails.
+create function public.clear_password()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.encrypted_password := null;
+  return new;
+end;
+$$;
+
+create trigger clear_password before insert or update on auth.users
+  for each row execute function public.clear_password();
 
 -- Runs however the account was deleted, including from the Supabase dashboard. Someone turned away by the age
 -- question never stored a file, so nothing about them is kept.
@@ -357,4 +366,5 @@ grant select (id, match_id, user_id, include_video, revoked_at, created_at)
 
 revoke execute on function public.set_updated_at() from public, anon, authenticated;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.clear_password() from public, anon, authenticated;
 revoke execute on function public.handle_deleted_profile() from public, anon, authenticated;

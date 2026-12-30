@@ -1,3 +1,4 @@
+import { endsRally, isOverruled, SCORING_RESULTS } from "./corrections";
 import { otherTeam } from "./format";
 import {
   COURT_ZONES,
@@ -17,7 +18,7 @@ import {
 } from "./types";
 
 /** Raise this when a rule below changes, so stored stats can be told apart and recomputed. */
-export const STATS_ENGINE_VERSION = 1;
+export const STATS_ENGINE_VERSION = 2;
 
 /** Contacts below this confidence are flagged for review. */
 export const LOW_CONFIDENCE = 0.6;
@@ -35,7 +36,6 @@ const PASS_POINTS: Partial<Record<EventResult, number>> = {
   error: 0,
 };
 
-const SCORING_RESULTS: ReadonlySet<EventResult> = new Set(["kill", "ace", "stuff_block"]);
 const UNNAMED_PLAYERS = new Set(["", "unknown", "n/a", "na", "team", "null", "none"]);
 
 const round = (value: number, places: number) => {
@@ -60,19 +60,17 @@ const byTime = (a: VolleyballEvent, b: VolleyballEvent) => a.t - b.t || a.seq - 
 /**
  * Decides who won a rally. A rally awards at most one point.
  *
- * 1. The last contact with an explicit `point_winner` wins.
+ * 1. The last contact with an explicit `point_winner` wins, unless the owner's corrections overrule it.
  * 2. Otherwise the last kill, ace, stuff block or error decides it. An ace and the matching reception
  *    error describe the same point, so only one of them counts.
  * 3. Otherwise, a rally that ends on a blocked attack goes to the blocking team.
  */
 function decideRally<E extends VolleyballEvent>(events: E[]): { winner: TeamId | null; terminal: E } {
   const last = events[events.length - 1]!;
-  const explicit = events.findLast((event) => event.point_winner !== null);
+  const explicit = events.findLast((event) => event.point_winner !== null && !isOverruled(event, events));
   if (explicit) return { winner: explicit.point_winner, terminal: explicit };
 
-  const terminal = events.findLast(
-    (event) => SCORING_RESULTS.has(event.result) || event.result === "error",
-  );
+  const terminal = events.findLast(endsRally);
   if (terminal) {
     const winner = terminal.result === "error" ? otherTeam(terminal.team) : terminal.team;
     return { winner, terminal };
@@ -284,6 +282,20 @@ function setWinner(setNumber: number, a: number, b: number): TeamId | null {
   return a > b ? "team_a" : "team_b";
 }
 
+/**
+ * The deciding third set of a best-of-3 match goes to 15. The format is not stored, so this accepts only a score
+ * that ends such a set. An unfinished third set of a best-of-5 match rarely stops on one.
+ */
+function decidingThirdSetWinner(sets: readonly SetSummary[]): TeamId | null {
+  const [first, second, third] = sets;
+  if (sets.length !== 3 || third!.set_number !== 3) return null;
+  if (!first!.winner || !second!.winner || first!.winner === second!.winner) return null;
+  const lead = Math.abs(third!.team_a - third!.team_b);
+  const high = Math.max(third!.team_a, third!.team_b);
+  if (!((high === 15 && lead >= 2) || (high > 15 && lead === 2))) return null;
+  return third!.team_a > third!.team_b ? "team_a" : "team_b";
+}
+
 /** Puts contacts in match order, keeps one point per rally, and adds the running set score. */
 export function scoreEvents<E extends VolleyballEvent>(events: readonly E[]): ScoredEvent<E>[] {
   return scoreRallies(groupRallies(events));
@@ -427,8 +439,10 @@ export function computeMatchStats(input: readonly VolleyballEvent[]): MatchStats
 
   const setList = [...sets.values()];
   const setsWon = { team_a: 0, team_b: 0 };
+  for (const set of setList) set.winner = setWinner(set.set_number, set.team_a, set.team_b);
+  const last = setList.at(-1);
+  if (last && !last.winner) last.winner = decidingThirdSetWinner(setList);
   for (const set of setList) {
-    set.winner = setWinner(set.set_number, set.team_a, set.team_b);
     if (set.winner) setsWon[set.winner] += 1;
   }
 

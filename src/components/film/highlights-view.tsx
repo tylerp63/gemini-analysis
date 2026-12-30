@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, Play, Square } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, cn, Field, Input, Select, useToast } from "@/components/ui";
 import { limits } from "@/config/plans";
@@ -33,6 +34,7 @@ export function HighlightsView({
 }) {
   const { mode, video, match, events, stats, teams, reel, canWatch } = useReport();
   const { toast } = useToast();
+  const router = useRouter();
   const suggestions = useMemo(
     () => buildPresets(events, stats, teams, { team: match.my_team, player: match.my_player }),
     [events, stats, teams, match.my_team, match.my_player],
@@ -82,6 +84,8 @@ export function HighlightsView({
         clips: selected.map(({ start, end, label }) => ({ start, end, label })),
       });
       onHighlights((current) => [highlight, ...current]);
+      // Keeps the list right after Back, as in useEdits.
+      router.refresh();
       toast("Your clips are being cut. This takes a few minutes.");
     } catch (cause) {
       setError(errorMessage(cause));

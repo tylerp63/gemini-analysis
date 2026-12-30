@@ -5,13 +5,14 @@ import { z } from "zod";
 import { limits } from "@/config/plans";
 import {
   type AnalysisResult,
+  type JobErrorCode,
   type JobRow,
   type MatchRow,
   parseWorkerResult,
   type WorkerCallback,
 } from "@/lib/contracts";
 import { sendReportReady } from "@/lib/email";
-import { logError } from "@/lib/http";
+import { logError, recordDaily } from "@/lib/http";
 import {
   deleteMatchObjects,
   deleteObject,
@@ -65,7 +66,7 @@ export async function applyCallback(callback: WorkerCallback): Promise<boolean> 
     if (failed) throw failed;
     return data;
   }
-  if (callback.type === "failed") return failJob(job.id, callback.code, callback.message);
+  if (callback.type === "failed") return failFromWorker(job, callback.code, callback.message);
 
   try {
     return job.kind === "analysis"
@@ -78,12 +79,23 @@ export async function applyCallback(callback: WorkerCallback): Promise<boolean> 
       logError("callback.result", cause, { job_id: job.id });
       const code = cause instanceof ResultError ? cause.code : "INTERNAL";
       const message = cause instanceof ResultError ? cause.message : "The result was not valid.";
-      await failJob(job.id, code, message);
+      await failFromWorker(job, code, message);
       // Not applied: the worker keeps the original file, so the owner can try again without a new upload.
       return false;
     }
     throw cause;
   }
+}
+
+/** Failures that come from the video, not from us. Each one may have cost a paid request. */
+const UNUSABLE_VIDEO: readonly JobErrorCode[] = ["NOT_VOLLEYBALL", "VIDEO_INVALID", "WINDOW_INVALID"];
+
+async function failFromWorker(job: JobRow, code: JobErrorCode, message: string): Promise<boolean> {
+  const failed = await failJob(job.id, code, message);
+  if (failed && job.kind === "analysis" && UNUSABLE_VIDEO.includes(code)) {
+    await recordDaily("unusableVideos", job.user_id);
+  }
+  return failed;
 }
 
 async function completeAnalysis(job: JobRow, callback: Completed): Promise<boolean> {

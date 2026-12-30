@@ -16,7 +16,12 @@ import {
 } from "@/lib/contracts";
 import { ApiError } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { computeMatchStats, formatTimestamp, RESULTS_BY_ACTION } from "@/lib/volleyball";
+import {
+  computeMatchStats,
+  formatTimestamp,
+  replacesWinner,
+  RESULTS_BY_ACTION,
+} from "@/lib/volleyball";
 
 const PAGE_SIZE = 1000;
 const FIRST_ID = "00000000-0000-0000-0000-000000000000";
@@ -130,8 +135,8 @@ async function requireEvent(matchId: string, eventId: string): Promise<MatchEven
 }
 
 /**
- * A rally has one point. When the owner says who won it, that replaces any other answer in the same rally.
- * Otherwise a later contact tagged by the AI would override the correction.
+ * A rally has one point. When the owner says who won it, the other answers in the same rally are cleared. Otherwise
+ * they would override the correction.
  */
 async function clearOtherWinners(event: MatchEventRow): Promise<void> {
   if (!event.point_winner) return;
@@ -146,7 +151,7 @@ async function clearOtherWinners(event: MatchEventRow): Promise<void> {
     .not("point_winner", "is", null)
     .is("deleted_at", null);
   if (error) throw error;
-  for (const other of data) {
+  for (const other of data.filter((row) => replacesWinner(event, row))) {
     const update = await db
       .from("match_events")
       .update({
@@ -204,9 +209,8 @@ export async function updateEvent(
     edited_at: new Date().toISOString(),
     original: originalOf(current),
   };
-  if (body.point_winner === undefined && (changed("team") || changed("action") || changed("result"))) {
-    patch.point_winner = null;
-  }
+  const outcomeChanged = changed("team") || changed("action") || changed("result");
+  if (body.point_winner === undefined && outcomeChanged) patch.point_winner = null;
   const { data: event, error } = await createAdminClient()
     .from("match_events")
     .update(patch)

@@ -56,6 +56,7 @@ describe("Report", () => {
 
     await waitFor(() => expect(score()).toMatch(/Pacific Coast VC6.*Sierra Ridge VC2/));
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 
   it("shows a correction at once and takes it back when saving fails", async () => {
@@ -71,6 +72,54 @@ describe("Report", () => {
     await act(async () => answer(failure()));
     await waitFor(() => expect(score()).toMatch(/Pacific Coast VC5.*Sierra Ridge VC3/));
     expect(await screen.findByText(/It did not work\./)).toBeTruthy();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("loads the page again once the last waiting correction is saved, so Back shows it", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => answers.push(resolve))));
+    show(<Report {...ownerReport} />);
+    for (const player of ["#1", "#2"]) {
+      const dialog = openLastContact();
+      fireEvent.change(dialog.getByLabelText(/^Player/), { target: { value: player } });
+      fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    }
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0]!(json({ event: { ...sampleReport.events[3]!, player: "#1" } })));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(router.refresh).not.toHaveBeenCalled();
+    await act(async () => answers[1]!(json({ event: { ...sampleReport.events[3]!, player: "#2" } })));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("loads the page again after the details change", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ match: { ...ownerReport.match, title: "Final" } })));
+    show(<Report {...ownerReport} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Final" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("proposes a free rally number for a rally the AI missed", async () => {
+    // A long gap between rallies 1 and 2. The next rally is number 2 already.
+    const events = sampleReport.events.map((event) => (event.rally_number > 1 ? { ...event, t: event.t + 60 } : event));
+    show(<Report {...sampleReport} match={{ ...sampleReport.match, window_end: 200 }} events={events} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next rally" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add contact" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect((dialog.getByLabelText("Action") as HTMLSelectElement).value).toBe("serve");
+    expect((dialog.getByLabelText("Rally") as HTMLInputElement).value).toBe("9");
+  });
+
+  it("gives a rally that was missed at the start its own number", () => {
+    const events = sampleReport.events.map((event) => ({ ...event, t: event.t + 60 }));
+    show(<Report {...sampleReport} match={{ ...sampleReport.match, window_end: 200 }} events={events} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add contact" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect((dialog.getByLabelText("Action") as HTMLSelectElement).value).toBe("serve");
+    expect((dialog.getByLabelText("Rally") as HTMLInputElement).value).toBe("9");
   });
 
   it("finds low-confidence contacts and clears them once checked", async () => {
@@ -129,6 +178,20 @@ describe("Report", () => {
     fireEvent.click(dialog.getByRole("button", { name: /Turn off/ }));
     await waitFor(() => expect(dialog.queryByDisplayValue("https://example.com/s/token")).toBeNull());
     expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/share/link-2");
+    expect(await screen.findByText("That link no longer works.")).toBeTruthy();
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("says that an open page can still play the video after its link is turned off", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ok: true })));
+    const link = {
+      id: "link-3", match_id: MATCH_ID, user_id: "", include_video: true, revoked_at: null,
+      created_at: "2026-12-01T00:00:00Z",
+    };
+    show(<Report {...ownerReport} extras={{ highlights: [], shareLinks: [link] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText(/already open can play the video for up to 60 minutes/)).toBeTruthy();
   });
 });
 
@@ -141,7 +204,7 @@ describe("MatchStatusView", () => {
       "fetch",
       vi.fn(async () => json({ match_id: MATCH_ID, status: "ready", is_simulated: false, job: null, highlights: [] })),
     );
-    render(<MatchStatusView matchId={MATCH_ID} title="A vs. B" status="processing" job={job} simulated={false} />);
+    render(<MatchStatusView matchId={MATCH_ID} title="A vs. B" status="processing" job={job} simulated={false} sourceAvailable />);
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("42");
     await act(() => vi.advanceTimersByTimeAsync(4100));
     expect(router.refresh).toHaveBeenCalled();
@@ -155,6 +218,7 @@ describe("MatchStatusView", () => {
         status="failed"
         job={{ ...job, status: "failed", error: { code, message: "Reason from the server." } }}
         simulated={false}
+        sourceAvailable
       />
     );
     const view = render(failed("NOT_VOLLEYBALL"));
@@ -167,5 +231,32 @@ describe("MatchStatusView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("No credits left."));
     expect(screen.getByRole("link", { name: /extra matches/ })).toBeTruthy();
+  });
+
+  it("asks for a new upload when the file is gone, known at once or only after trying", async () => {
+    const stale = { ...job, status: "failed", error: { code: "STALE", message: "Try again." } } as const;
+    const status = (sourceAvailable: boolean) => (
+      <MatchStatusView
+        matchId={MATCH_ID}
+        title="A vs. B"
+        status="failed"
+        job={stale}
+        simulated={false}
+        sourceAvailable={sourceAvailable}
+      />
+    );
+    const expectNewUpload = () => {
+      expect(screen.getByText(/uploaded file is no longer stored/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Use another video" }).getAttribute("href")).toBe("/matches/new");
+    };
+    const view = render(status(false));
+    expectNewUpload();
+    view.unmount();
+
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: { code: "UPLOAD_INCOMPLETE", message: "Gone." } }, 422)));
+    render(status(true));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(expectNewUpload);
   });
 });

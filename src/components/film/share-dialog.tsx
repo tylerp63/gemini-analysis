@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Checkbox, Dialog, Field, Input, useToast } from "@/components/ui";
+import { limits } from "@/config/plans";
 import type { CreateShareResponse, ShareLinkUserRow } from "@/lib/contracts";
 import { errorMessage } from "@/lib/api-client";
 import { api } from "./api";
@@ -18,6 +20,7 @@ interface ShareDialogProps {
 export function ShareDialog({ open, onClose, links, onLinks }: ShareDialogProps) {
   const { match, video } = useReport();
   const { toast } = useToast();
+  const router = useRouter();
   const [includeVideo, setIncludeVideo] = useState(false);
   const [created, setCreated] = useState<CreateShareResponse | null>(null);
   const [busy, setBusy] = useState<"create" | string | null>(null);
@@ -47,6 +50,8 @@ export function ShareDialog({ open, onClose, links, onLinks }: ShareDialogProps)
         },
         ...current,
       ]);
+      // Keeps the list right after Back, as in useEdits.
+      router.refresh();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -64,14 +69,19 @@ export function ShareDialog({ open, onClose, links, onLinks }: ShareDialogProps)
     }
   };
 
-  const revoke = async (id: string) => {
+  const revoke = async ({ id, include_video }: ShareLinkUserRow) => {
     setBusy(id);
     setError(null);
     try {
       await api.revokeShare(id);
       onLinks((current) => current.filter((link) => link.id !== id));
       if (created?.id === id) setCreated(null);
-      toast("That link no longer works.");
+      toast(
+        include_video
+          ? `That link no longer works. A page that is already open can play the video for up to ${limits.playbackUrlTtlSeconds / 60} minutes.`
+          : "That link no longer works.",
+      );
+      router.refresh();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -128,7 +138,7 @@ export function ShareDialog({ open, onClose, links, onLinks }: ShareDialogProps)
                   Created {formatDate(link.created_at)}
                   <span className="text-muted">{link.include_video ? ", with video" : ""}</span>
                 </span>
-                <Button variant="ghost" size="sm" loading={busy === link.id} onClick={() => revoke(link.id)}>
+                <Button variant="ghost" size="sm" loading={busy === link.id} onClick={() => revoke(link)}>
                   Turn off
                 </Button>
               </li>

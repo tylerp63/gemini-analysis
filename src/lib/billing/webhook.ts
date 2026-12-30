@@ -1,15 +1,17 @@
 import "server-only";
 
 import type Stripe from "stripe";
-import { extraMatch } from "@/config/plans";
+import { extraMatch, limits } from "@/config/plans";
 import { grantCredits, revokeGrant } from "@/lib/credits";
 import { stripeEnv } from "@/lib/env";
 import { logError } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { userForCustomer } from "./customers";
-import { creditsForInvoice } from "./invoices";
+import { creditsForInvoice, hasPlanLine } from "./invoices";
 import { getStripe, idOf } from "./stripe";
 import { syncSubscription } from "./subscriptions";
+
+const DAY_MS = 86_400_000;
 
 /**
  * Handles one verified event. Events are used only for their type and ids; the objects are read again from
@@ -64,11 +66,13 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
     case "customer.subscription.paused":
     case "customer.subscription.resumed": {
       const customer = idOf(event.data.object.customer);
-      return customer ? syncSubscription(customer) : undefined;
+      if (customer) await syncSubscription(customer);
+      return;
     }
     case "invoice.payment_failed": {
       const customer = idOf(event.data.object.customer);
-      return customer ? syncSubscription(customer) : undefined;
+      if (customer) await syncSubscription(customer);
+      return;
     }
     case "invoice.paid":
       return event.data.object.id ? handleInvoicePaid(event.data.object.id) : undefined;
@@ -89,7 +93,7 @@ async function handleCheckout(sessionId: string): Promise<void> {
   });
   const customer = idOf(session.customer);
   if (!customer) return;
-  if (session.mode === "subscription") return syncSubscription(customer);
+  if (session.mode === "subscription") await syncSubscription(customer);
   if (session.mode !== "payment" || session.payment_status !== "paid") return;
 
   const bought = session.line_items?.data.some((line) => line.price?.id === stripeEnv().prices.extra);
@@ -119,33 +123,36 @@ async function handleInvoicePaid(invoiceId: string): Promise<void> {
     .listLineItems(invoiceId, { limit: 100 })
     .autoPagingToArray({ limit: 1000 });
 
-  const credits = creditsForInvoice(lines);
-  if (!credits) return;
+  if (!hasPlanLine(lines)) return;
   const userId = await userForCustomer(customer);
   if (!userId) return unknownCustomer("invoice", invoiceId);
 
-  await syncSubscription(customer);
+  const credits = creditsForInvoice(lines, await syncSubscription(customer));
+  if (!credits) return;
   if (await isInvoiceTakenBack(invoiceId)) return;
 
-  const expiresAt = new Date(credits.periodEnd * 1000);
+  const periodEnd = new Date(credits.periodEnd * 1000);
   let amount = credits.amount;
   if (credits.periodCap !== null) {
     // Going up, down and up again inside one period must not add credits every time.
-    const granted = await upgradeCreditsGranted(userId, expiresAt, invoiceId);
+    const granted = await upgradeCreditsGranted(userId, periodEnd, invoiceId);
     amount = Math.min(amount, credits.periodCap - granted);
   }
   if (amount <= 0) return;
+  // An overdue invoice can be paid after its period has ended. Those credits still need time to be used.
+  const expiresAt =
+    periodEnd.getTime() > Date.now() ? periodEnd : new Date(Date.now() + limits.expiredRefundDays * DAY_MS);
   await grantCredits({ userId, kind: "monthly", amount, expiresAt, sourceRef: invoiceId });
 }
 
-/** Monthly credits already given for the period that ends at `expiresAt`, by other invoices. */
-async function upgradeCreditsGranted(userId: string, expiresAt: Date, invoiceId: string) {
+/** Monthly credits already given for the period that ends at `periodEnd`, by other invoices. */
+async function upgradeCreditsGranted(userId: string, periodEnd: Date, invoiceId: string) {
   const { data, error } = await createAdminClient()
     .from("credit_grants")
     .select("amount")
     .eq("user_id", userId)
     .eq("kind", "monthly")
-    .eq("expires_at", expiresAt.toISOString())
+    .eq("expires_at", periodEnd.toISOString())
     .neq("source_ref", invoiceId);
   if (error) throw error;
   return data.reduce((sum, grant) => sum + grant.amount, 0);

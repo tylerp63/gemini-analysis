@@ -1,5 +1,6 @@
 import "server-only";
 
+import { limits } from "@/config/plans";
 import {
   type AnalysisDispatch,
   type AnalyzeResponse,
@@ -11,7 +12,13 @@ import {
 } from "@/lib/contracts";
 import { reserveMatch } from "@/lib/credits";
 import { workerEnv } from "@/lib/env";
-import { ApiError, logError, requireOwnedMatch } from "@/lib/http";
+import {
+  ApiError,
+  assertWithinDaily,
+  logError,
+  recordDaily,
+  requireOwnedMatch,
+} from "@/lib/http";
 import { headObject, playbackKey, sourceKey } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { callbackUrl, dispatchJob } from "@/lib/worker";
@@ -53,6 +60,21 @@ async function assertSourceReady(match: MatchRow): Promise<void> {
   }
 }
 
+/** A failed analysis gives its credit back, so without these limits it could be repeated at our cost. */
+async function assertDailyLimits(userId: string): Promise<void> {
+  const { analysisStarts, unusableVideos } = limits.daily;
+  await assertWithinDaily(
+    "unusableVideos",
+    userId,
+    `${unusableVideos} of your analyses failed in the last 24 hours because of the video. Check that it shows a volleyball match, and try again later.`,
+  );
+  await assertWithinDaily(
+    "analysisStarts",
+    userId,
+    `You can start ${analysisStarts} analyses in 24 hours. Try again later.`,
+  );
+}
+
 /** Spends a credit or the trial and starts the worker. Any failure after spending gives it back. */
 export async function startAnalysis(userId: string, matchId: string): Promise<AnalyzeResponse> {
   // Fails on a missing setting before anything is spent.
@@ -62,6 +84,7 @@ export async function startAnalysis(userId: string, matchId: string): Promise<An
   const match = await requireOwnedMatch(userId, matchId);
   if (["queued", "processing", "ready"].includes(match.status)) throw new ApiError("ALREADY_ACTIVE");
   assertWindowAllowed(match);
+  await assertDailyLimits(userId);
   await assertSourceReady(match);
 
   const jobId = await reserveMatch(userId, matchId);
@@ -82,5 +105,6 @@ export async function startAnalysis(userId: string, matchId: string): Promise<An
     await failJob(jobId, "DISPATCH_FAILED", cause instanceof Error ? cause.message : "");
     throw new ApiError("SERVICE_UNAVAILABLE", JOB_ERROR_MESSAGES.DISPATCH_FAILED);
   }
+  await recordDaily("analysisStarts", userId);
   return { job_id: jobId, status: "queued" };
 }

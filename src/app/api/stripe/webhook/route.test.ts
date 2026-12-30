@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as StripeModule from "@/lib/billing/stripe";
 import {
   FakeDatabase,
@@ -27,6 +27,8 @@ const NEXT_END = END + 30 * 86_400;
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 beforeEach(() => {
+  // Inside the paid period of the invoices below.
+  vi.useFakeTimers({ toFake: ["Date"], now: START * 1000 });
   stubStripeEnv(vi.stubEnv);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   db = new FakeDatabase();
@@ -36,6 +38,7 @@ beforeEach(() => {
   stripe.list("GET /v1/invoice_payments", []);
   stripe.list("GET /v1/checkout/sessions", []);
 });
+afterEach(() => vi.useRealTimers());
 
 let eventNumber = 0;
 function makeEvent(type: string, object: object, id = `evt_${++eventNumber}`) {
@@ -76,13 +79,17 @@ function subscription(price: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function line(price: string, amount: number, options: { proration?: boolean; end?: number } = {}) {
+function line(
+  price: string,
+  amount: number,
+  options: { proration?: boolean; start?: number; end?: number } = {},
+) {
   const proration = options.proration ?? false;
   return {
     id: `il_${price}_${amount}`,
     object: "line_item",
     amount,
-    period: { start: START, end: options.end ?? END },
+    period: { start: options.start ?? START, end: options.end ?? END },
     pricing: { type: "price_details", price_details: { price, product: "prod" }, unit_amount_decimal: null },
     parent: {
       type: "subscription_item_details",
@@ -217,6 +224,13 @@ describe("monthly credits", () => {
     expect(db.credits()).toBe(2);
   });
 
+  it("gives 30 days to use the credits of an invoice paid after its period ended", async () => {
+    const late = END + 5 * 86_400;
+    vi.setSystemTime(late * 1000);
+    await send(invoice("in_1", [line(PRICES.player, 1900)]));
+    expect(grants()).toMatchObject([{ amount: 2, remaining: 2, expires_at: iso(late + 30 * 86_400) }]);
+  });
+
   it("ignores other prices, unpaid invoices and unknown customers", async () => {
     await send(invoice("in_foreign", [line("price_other", 9900)]));
     await send(invoice("in_open", [line(PRICES.plus, 3900)], { status: "open" }));
@@ -243,6 +257,51 @@ describe("plan changes", () => {
       source_ref: "in_up",
     });
     expect(db.credits()).toBe(5);
+  });
+
+  it.each([
+    [30, 3],
+    [16, 2],
+    [8, 1],
+    [5, 0],
+    [1, 0],
+  ])("scales the difference to the %i days that are left: %i", async (days, credits) => {
+    const options = { proration: true, start: END - days * 86_400 };
+    const part = days / 31;
+    await send(invoice("in_1", [line(PRICES.player, 1900)]));
+    const response = await send(
+      invoice("in_up", [
+        line(PRICES.player, Math.round(-1900 * part), options),
+        line(PRICES.plus, Math.round(3900 * part), options),
+      ]),
+    );
+    expect(response.status).toBe(200);
+    expect(db.credits()).toBe(2 + credits);
+  });
+
+  it("measures a period that started on a longer month's last day", async () => {
+    // 28 February to 31 March, for a plan that renews on the 31st.
+    const end = Date.UTC(2027, 2, 31) / 1000;
+    const options = { proration: true, start: Date.UTC(2027, 1, 28) / 1000, end };
+    await send(
+      invoice("in_up", [line(PRICES.player, -1900, options), line(PRICES.plus, 3900, options)]),
+    );
+    expect(grants()).toMatchObject([{ amount: 3, expires_at: iso(end) }]);
+  });
+
+  it("uses the subscription's own dates when the period ends in a shorter month", async () => {
+    // 31 January to 28 February, with half of its 28 days left.
+    const start = Date.UTC(2027, 0, 31) / 1000;
+    const end = Date.UTC(2027, 1, 28) / 1000;
+    const item = { id: "si_1", price: { id: PRICES.plus }, current_period_start: start, current_period_end: end };
+    stripe.list("GET /v1/subscriptions", [
+      subscription(PRICES.plus, { items: { object: "list", data: [item] } }),
+    ]);
+    const options = { proration: true, start: end - 14 * 86_400, end };
+    await send(
+      invoice("in_up", [line(PRICES.player, -950, options), line(PRICES.plus, 1950, options)]),
+    );
+    expect(grants()).toMatchObject([{ amount: 2, expires_at: iso(end) }]);
   });
 
   it("gives the same total when the upgrade arrives before the first invoice", async () => {
@@ -322,6 +381,21 @@ describe("subscription sync", () => {
     stripe.list("GET /v1/subscriptions", [subscription(PRICES.player)]);
     await send(changed(subscription(PRICES.player)));
     expect(db.tables.subscriptions).toEqual([newer]);
+  });
+
+  it("replaces a first row that a slower sync inserted from an older read", async () => {
+    stripe.list("GET /v1/subscriptions", [subscription(PRICES.player)]);
+    const from = db.from.bind(db);
+    let queries = 0;
+    vi.spyOn(db, "from").mockImplementation((table) => {
+      // The other sync gets in after our update found no row and before our insert.
+      if (table === "subscriptions" && ++queries === 2) {
+        db.tables.subscriptions!.push({ user_id: USER, status: "incomplete", last_event_at: iso(START - 1) });
+      }
+      return from(table);
+    });
+    await send(changed(subscription(PRICES.player)));
+    expect(db.tables.subscriptions).toMatchObject([{ status: "active", last_event_at: iso(START) }]);
   });
 
   it("marks a failed payment and ignores subscriptions to other prices", async () => {

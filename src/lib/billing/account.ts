@@ -4,7 +4,7 @@ import Stripe from "stripe";
 import { logError } from "@/lib/http";
 import { deleteUserObjects } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { expireOpenSessions, getCustomerId } from "./customers";
+import { expireSessions, getCustomerId, listOpenSessions } from "./customers";
 import { getStripe } from "./stripe";
 
 /**
@@ -28,7 +28,7 @@ export async function deleteAccount(userId: string): Promise<void> {
 
 async function deleteCustomer(userId: string, customer: string): Promise<void> {
   try {
-    await expireOpenSessions(customer);
+    await expireSessions(await listOpenSessions(customer));
     // This also cancels every subscription at once. Stripe keeps its own payment records.
     await getStripe().customers.del(customer);
   } catch (error) {

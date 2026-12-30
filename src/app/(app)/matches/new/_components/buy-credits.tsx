@@ -1,10 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { RENEWING_TEXT } from "@/app/(app)/_lib/renewal";
 import { extraMatch, formatPrice } from "@/config/plans";
 import { BillingButton } from "@/lib/billing/redirect-button";
 
-/** The way forward when there is nothing left to spend. */
-export function BuyCredits({ children }: { children?: ReactNode }) {
+/** The way forward when there is nothing left to spend. While a plan renews, that is waiting, not paying. */
+export function BuyCredits({ renewing, children }: { renewing: boolean; children?: ReactNode }) {
+  if (renewing) {
+    return (
+      <div className="grid gap-3">
+        {children}
+        <p className="font-medium">{RENEWING_TEXT}</p>
+      </div>
+    );
+  }
   return (
     <div className="grid gap-3">
       {children}

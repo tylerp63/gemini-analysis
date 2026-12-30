@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Field, Input } from "@/components/ui";
-import type { SignupMetadata } from "@/lib/contracts";
 import { AuthFrame } from "../_components/auth-frame";
 import { BirthDateForm } from "../_components/birth-date-form";
 import { Blocked } from "../_components/blocked";
@@ -20,7 +19,7 @@ type Step =
   | { name: "birth_date" }
   | { name: "blocked" }
   | { name: "account"; birth: BirthDate }
-  | { name: "code"; email: string; metadata: SignupMetadata; birth: BirthDate };
+  | { name: "code"; email: string; birth: BirthDate };
 
 /** Date of birth first, for everyone. Google and email are only offered after it passes. */
 export function SignupForm({ next, google }: { next: string; google: boolean }) {
@@ -52,13 +51,13 @@ export function SignupForm({ next, google }: { next: string; google: boolean }) 
   }
 
   if (step.name === "code") {
-    const { email: address, metadata, birth } = step;
+    const { email: address, birth } = step;
     return (
       <AuthFrame title="Check your email">
         <CodeForm
           email={address}
           next={next}
-          onResend={() => sendEmailCode(address, next, metadata)}
+          onResend={() => sendEmailCode(address, next, { createAccount: true })}
           onChangeEmail={() => setStep({ name: "account", birth })}
         />
       </AuthFrame>
@@ -67,17 +66,17 @@ export function SignupForm({ next, google }: { next: string; google: boolean }) 
 
   const { birth } = step;
 
-  /** Checks the box, then has the server confirm age and terms. Returns null when the person must fix something. */
-  const accept = async (): Promise<SignupMetadata | null> => {
+  /** Checks the box, then has the server confirm age and terms. Returns false when the person must fix something. */
+  const accept = async (): Promise<boolean> => {
     if (!terms) {
       setTermsError("Accept the terms to continue.");
-      return null;
+      return false;
     }
     const result = await acceptTerms(birth);
-    if (result.status === "ok") return result.metadata;
+    if (result.status === "ok") return true;
     if (result.status === "under_age") setStep({ name: "blocked" });
     else setError("We could not save that. Try again.");
-    return null;
+    return false;
   };
 
   const run = async (kind: "email" | "google", action: () => Promise<string | null>) => {
@@ -105,10 +104,9 @@ export function SignupForm({ next, google }: { next: string; google: boolean }) 
     setEmailError(valid ? null : "Enter a valid email address.");
     if (!valid) return;
     void run("email", async () => {
-      const metadata = await accept();
-      if (!metadata) return null;
-      const problem = await sendEmailCode(address, next, metadata);
-      if (!problem) setStep({ name: "code", email: address, metadata, birth });
+      if (!(await accept())) return null;
+      const problem = await sendEmailCode(address, next, { createAccount: true });
+      if (!problem) setStep({ name: "code", email: address, birth });
       return problem;
     });
   };

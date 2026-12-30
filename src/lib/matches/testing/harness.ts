@@ -93,10 +93,16 @@ export async function startHarness(postgrestBin: string): Promise<Harness> {
     },
     async createUser({ onboarded = true } = {}) {
       const id = randomUUID();
-      await pool.query(
-        "insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)",
-        [id, `${id}@example.test`, onboarded ? { age_confirmed: true, terms_version: "test" } : {}],
-      );
+      await pool.query("insert into auth.users (id, email) values ($1, $2)", [
+        id,
+        `${id}@example.test`,
+      ]);
+      if (onboarded) {
+        await pool.query(
+          "update profiles set age_confirmed_at = now(), terms_accepted_at = now(), terms_version = 'test' where id = $1",
+          [id],
+        );
+      }
       return id;
     },
     async stop() {

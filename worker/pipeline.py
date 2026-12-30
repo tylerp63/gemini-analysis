@@ -145,6 +145,7 @@ def tag_segment(
     segment: Segment,
     identity: Identity,
     settings: AnalysisSettings,
+    stopped: Callable[[], bool],
 ) -> list[list[Rally]]:
     """Rallies for one segment. A truncated or unusable answer is asked for again in two halves.
 
@@ -162,6 +163,7 @@ def tag_segment(
             fps=settings.fps,
             high_resolution=settings.high_resolution,
             check=lambda raw: parse_tags(raw, segment),
+            stopped=stopped,
         )
         return [rallies]
     except (Truncated, BadOutput) as error:
@@ -169,9 +171,9 @@ def tag_segment(
         log.warning("segment %.0f-%.0f %s", segment.start, segment.end, "split" if halves else "failed")
         if halves is None:
             raise WorkerError("AI_UNAVAILABLE", f"tag: {error or 'truncated'}") from error
-    first = tag_segment(model, media, halves[0], identity, settings)
+    first = tag_segment(model, media, halves[0], identity, settings, stopped)
     try:
-        return first + tag_segment(model, media, halves[1], identity, settings)
+        return first + tag_segment(model, media, halves[1], identity, settings, stopped)
     except WindowPastEnd:
         return first
 
@@ -189,6 +191,7 @@ def tag_all(
     answers: dict[int, list[list[Rally]]] = {}
     past_end: list[int] = []
     failed = threading.Event()
+    causes: list[BaseException] = []
 
     def work(index: int) -> None:
         segment = segments[index]
@@ -200,11 +203,13 @@ def tag_all(
         if failed.is_set():
             raise JobCancelled
         try:
-            groups = tag_segment(model, media, segment, identity, settings)
+            groups = tag_segment(model, media, segment, identity, settings, failed.is_set)
         except WindowPastEnd:
             past_end.append(index)
             return
-        except BaseException:
+        except BaseException as error:
+            if not isinstance(error, JobCancelled):
+                causes.append(error)
             failed.set()
             raise
         answers[index] = groups
@@ -217,8 +222,8 @@ def tag_all(
                 done, pending = wait(pending, return_when=FIRST_EXCEPTION, timeout=5)
                 errors = [e for e in (future.exception() for future in done) if e]
                 if errors:
-                    # A stopped neighbor reports JobCancelled. Report the failure that caused it.
-                    raise next((e for e in errors if not isinstance(e, JobCancelled)), errors[0])
+                    # A stopped neighbor reports JobCancelled, maybe first. Report the failure that caused it.
+                    raise causes[0] if causes else errors[0]
                 on_done(len(segments) - len(pending))
         except BaseException:
             failed.set()

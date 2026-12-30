@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useUpload } from "@/app/(app)/_upload/provider";
 import { useUploadRecords } from "@/app/(app)/_upload/use-records";
 import { Skeleton, SkeletonGroup } from "@/components/ui";
@@ -21,6 +21,8 @@ const never = () => () => undefined;
 /** Decides which of the four states this page is in: uploading, continuing, opening a draft, or new. */
 export function NewMatch({ userId, balance, open }: NewMatchProps) {
   const { active } = useUpload();
+  // An upload that was already finished on arrival has had its turn. The person wants a new match.
+  const [finished] = useState(active?.analysis.state === "started" ? active.matchId : null);
   const records = useUploadRecords(userId);
   const inBrowser = useSyncExternalStore(
     never,
@@ -29,7 +31,7 @@ export function NewMatch({ userId, balance, open }: NewMatchProps) {
   );
 
   if (!inBrowser) return <NewMatchSkeleton />;
-  if (active) return <UploadPanel active={active} />;
+  if (active && active.matchId !== finished) return <UploadPanel active={active} balance={balance} />;
 
   const record = open && !open.ready ? records.find((r) => r.match_id === open.id) : undefined;
   if (record) {
@@ -40,7 +42,7 @@ export function NewMatch({ userId, balance, open }: NewMatchProps) {
       </div>
     );
   }
-  if (open) return <OpenDraftPanel draft={open} credits={balance.credits} />;
+  if (open) return <OpenDraftPanel draft={open} balance={balance} />;
 
   return (
     <div className="grid gap-8 sm:gap-10">

@@ -7,7 +7,7 @@ import threading
 import pytest
 
 from worker.errors import JobCancelled, WorkerError
-from worker.media import cut_highlights, make_analysis_copy, make_playback, probe
+from worker.media import cut_highlights, make_analysis_copy, make_playback, probe, transcode_timeout
 
 from .conftest import SECONDS, make_video
 
@@ -127,6 +127,14 @@ def test_a_cancelled_job_stops_ffmpeg(source_video, tmp_path):
     cancelled.set()
     with pytest.raises(JobCancelled):
         make_playback(source_video, tmp_path / "x.mp4", probe(source_video), 0, 40, cancelled=cancelled)
+
+
+def test_the_time_limit_follows_the_window(source_video, tmp_path, monkeypatch):
+    assert [transcode_timeout(minutes * 60) for minutes in (1, 10, 60, 150)] == [1800, 1800, 10_800, 14_400]
+    monkeypatch.setattr("worker.media.transcode_timeout", lambda length: 0.001 * length)
+    with pytest.raises(WorkerError) as caught:
+        make_playback(source_video, tmp_path / "x.mp4", probe(source_video), 0, 40)
+    assert caught.value.detail == "ffmpeg timed out"
 
 
 def test_analysis_copy_only_when_needed(playback, tmp_path):

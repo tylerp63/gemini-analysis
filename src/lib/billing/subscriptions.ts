@@ -5,6 +5,7 @@ import type { PaidPlanId } from "@/config/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isLiveStatus } from "./constants";
 import { userForCustomer } from "./customers";
+import type { BillingPeriod } from "./invoices";
 import { getStripe, planForPrice } from "./stripe";
 
 export interface PlanSubscription {
@@ -49,16 +50,17 @@ function endsWithPeriod({ subscription, item }: PlanSubscription): boolean {
 
 /**
  * Copies the customer's current subscription into our table. It reads Stripe rather than the event, so the
- * order in which events arrive does not matter.
+ * order in which events arrive does not matter. Returns the current billing period.
  */
-export async function syncSubscription(customerId: string): Promise<void> {
+export async function syncSubscription(customerId: string): Promise<BillingPeriod | null> {
   const userId = await userForCustomer(customerId);
-  if (!userId) return;
+  if (!userId) return null;
 
   // `last_event_at` holds when Stripe was read. A slower sync that read earlier cannot overwrite a newer one.
   const readAt = new Date().toISOString();
   const current = await findPlanSubscription(customerId);
-  if (!current) return;
+  if (!current) return null;
+  const period = { start: current.item.current_period_start, end: current.item.current_period_end };
 
   const row = {
     stripe_subscription_id: current.subscription.id,
@@ -70,18 +72,23 @@ export async function syncSubscription(customerId: string): Promise<void> {
     last_event_at: readAt,
   };
   const table = () => createAdminClient().from("subscriptions");
-  const updated = await table()
-    .update(row)
-    .eq("user_id", userId)
-    .lte("last_event_at", readAt)
-    .select("user_id");
-  if (updated.error) throw updated.error;
-  if (updated.data.length > 0) return;
+  const updateOlder = async () => {
+    const { data, error } = await table()
+      .update(row)
+      .eq("user_id", userId)
+      .lte("last_event_at", readAt)
+      .select("user_id");
+    if (error) throw error;
+    return data.length > 0;
+  };
+  if (await updateOlder()) return period;
 
   // No row yet, or a newer sync won. Inserting does nothing in the second case.
-  const inserted = await table().upsert(
-    { user_id: userId, ...row },
-    { onConflict: "user_id", ignoreDuplicates: true },
-  );
+  const inserted = await table()
+    .upsert({ user_id: userId, ...row }, { onConflict: "user_id", ignoreDuplicates: true })
+    .select("user_id");
   if (inserted.error) throw inserted.error;
+  // Another sync may have inserted the first row in between, from an older read.
+  if (inserted.data.length === 0) await updateOlder();
+  return period;
 }

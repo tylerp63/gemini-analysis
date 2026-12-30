@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, LinkButton, Progress } from "@/components/ui";
+import { limits } from "@/config/plans";
 import { site } from "@/config/site";
 import { type JobView, type MatchStatus as Status, stageLabel } from "@/lib/contracts";
 import { errorMessage, RequestError } from "@/lib/api-client";
@@ -15,13 +16,22 @@ interface MatchStatusProps {
   status: Status;
   job: JobView | null;
   simulated: boolean;
+  /** False once an uploaded file has been removed. Always true for YouTube. */
+  sourceAvailable: boolean;
 }
 
 const POLL_MS = 4000;
 const SLOW_POLL_MS = 20_000;
 
 /** Everything before a report exists: not started, running, or failed. */
-export function MatchStatusView({ matchId, title, status: firstStatus, job: firstJob, simulated }: MatchStatusProps) {
+export function MatchStatusView({
+  matchId,
+  title,
+  status: firstStatus,
+  job: firstJob,
+  simulated,
+  sourceAvailable,
+}: MatchStatusProps) {
   const router = useRouter();
   const [state, setState] = useState({ status: firstStatus, job: firstJob });
   const [offline, setOffline] = useState(false);
@@ -84,6 +94,7 @@ export function MatchStatusView({ matchId, title, status: firstStatus, job: firs
           matchId={matchId}
           status={status}
           job={job}
+          sourceAvailable={sourceAvailable}
           onStarted={() => setState({ status: "queued", job: null })}
         />
       )}
@@ -130,18 +141,23 @@ function Stopped({
   matchId,
   status,
   job,
+  sourceAvailable,
   onStarted,
 }: {
   matchId: string;
   status: Status;
   job: JobView | null;
+  sourceAvailable: boolean;
   onStarted: () => void;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"retry" | "delete" | null>(null);
   const [error, setError] = useState<{ message: string; needsCredits: boolean } | null>(null);
+  const [sourceMissing, setSourceMissing] = useState(false);
   const failed = status === "failed";
-  const canRetry = failed && RETRYABLE.has(job?.error?.code ?? "INTERNAL");
+  const retryable = failed && RETRYABLE.has(job?.error?.code ?? "INTERNAL");
+  const removed = retryable && (sourceMissing || !sourceAvailable);
+  const canRetry = retryable && !removed;
 
   const retry = async () => {
     setBusy("retry");
@@ -151,6 +167,7 @@ function Stopped({
       onStarted();
     } catch (cause) {
       const code = cause instanceof RequestError ? cause.code : null;
+      if (code === "UPLOAD_INCOMPLETE") return setSourceMissing(true);
       setError({
         message: errorMessage(cause),
         needsCredits: code === "NO_CREDITS" || code === "TRIAL_USED",
@@ -179,9 +196,11 @@ function Stopped({
           {failed ? "The analysis did not finish" : status === "uploading" ? "The upload is not finished" : "The analysis has not started"}
         </h2>
         <p className="max-w-prose text-muted">
-          {failed
-            ? (job?.error?.message ?? "Something went wrong during the analysis. Try again.")
-            : "An upload that was interrupted can be continued on the same computer. You can also start again with another video."}
+          {removed
+            ? `The uploaded file is no longer stored. After a failed analysis it is kept for ${limits.retention.abandonedUploadHours} hours. To try again, upload the video as a new match.`
+            : failed
+              ? (job?.error?.message ?? "Something went wrong during the analysis. Try again.")
+              : "An upload that was interrupted can be continued on the same computer. You can also start again with another video."}
         </p>
         {failed && <p className="max-w-prose text-muted">Your match credit or free analysis was returned.</p>}
       </div>
