@@ -116,8 +116,10 @@ Migrations in `supabase/migrations`. RLS on every table. `auth.users` cascades t
 - `match_events`: `id` uuid, `match_id`, `set_number`, `rally_number`, `seq`, `t` numeric seconds, `team`,
   `player`, `action`, `result`, `point_winner`, `zone_from`, `zone_to`, `description`, `confidence`,
   `source` (`ai`|`user`), `edited_at`, `deleted_at`, `original` jsonb (AI version before first edit).
-  A saved contact with a named point winner clears every other winner in its rally. Adding a kill, ace, stuff block
-  or error without one, or changing a contact to one, clears only winners from the AI at or before that moment.
+  A saved contact with a named point winner clears every other winner in its rally. When the owner adds a kill, ace,
+  stuff block or error without one, or changes a contact to one, the AI's winners at or before that moment stay
+  stored but stop counting, so undoing the correction restores the score (`isOverruled` in
+  `src/lib/volleyball/corrections.ts`). Shared pages get those winners as null.
 - `jobs`: `id`, `match_id`, `user_id`, `kind` (`analysis`|`highlight`), `status`
   (`queued`|`running`|`succeeded`|`failed`), `stage`, `progress` 0..100, `attempt`, `error_code`,
   `error_message`, `heartbeat_at`, `usage` jsonb, `cost_usd` numeric, timestamps. One active analysis per match.
