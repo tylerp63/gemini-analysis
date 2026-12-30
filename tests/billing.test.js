@@ -179,12 +179,17 @@ test("cancelling returns to the free plan without a second free match", async ()
   assert.equal(account.can_manage, true);
 });
 
-test("a failed card keeps the plan while Stripe retries, and an unpaid one ends it", async () => {
+test("a failed card holds the new month until it is paid, and an unpaid one ends the plan", async () => {
   const { billing, stripe, subscribe, send } = setup();
   await subscribe("team");
   stripe.subs = [sub("team", { status: "past_due" })];
   await send("invoice.payment_failed", { customer: "cus_1" });
-  assert.deepEqual([(await billing.getAccount(user.uid)).plan, (await billing.getAccount(user.uid)).payment_failed], ["team", true]);
+  const late = await billing.getAccount(user.uid);
+  assert.deepEqual([late.plan, late.payment_failed, late.left], ["team", true, 0]);
+  await assert.rejects(billing.reserve(user.uid, "late"), { status: 402, code: "unpaid" });
+  stripe.subs = [sub("team")];
+  await send("invoice.paid", { customer: "cus_1" });
+  assert.equal((await billing.getAccount(user.uid)).left, 10);
   stripe.subs = [sub("team", { status: "unpaid" })];
   await send("customer.subscription.updated", { customer: "cus_1" });
   assert.equal((await billing.getAccount(user.uid)).plan, "free");

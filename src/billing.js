@@ -16,7 +16,7 @@ const { FREE, PAID, paidPlan } = require("./plans");
 const APP_TAG = "setpoint-film";
 // Longer than any analysis can take, so a crashed server never keeps a coach's match.
 const PENDING_MS = 60 * 60 * 1000;
-// Stripe retries a failed card for a while; keep the plan on until it gives up.
+// Stripe retries a failed card for a while. The plan stays, but see allowance().
 const PAID_STATUSES = ["active", "trialing", "past_due"];
 const CATALOG_MS = 10 * 60 * 1000;
 
@@ -82,7 +82,9 @@ function createBilling({ db, stripe = null, livemode = false, webhookSecret = ""
     const running = Object.values(a.pending).filter((p) => p.bucket === bucket).length;
     const limit = (plan || FREE).matches;
     const used = done + running;
-    return { plan: plan || FREE, bucket, limit, used, left: Math.max(0, limit - used) };
+    // The renewal has not been paid, so this month's matches wait until it is.
+    const unpaid = Boolean(plan) && sub.status === "past_due";
+    return { plan: plan || FREE, bucket, limit, used, unpaid, left: unpaid ? 0 : Math.max(0, limit - used) };
   }
 
   function summarize(a) {
@@ -118,7 +120,8 @@ function createBilling({ db, stripe = null, livemode = false, webhookSecret = ""
   const getAccount = async (uid) => summarize(await load(uid));
 
   function limitError(a) {
-    const { plan, limit } = allowance(a);
+    const { plan, limit, unpaid } = allowance(a);
+    if (unpaid) return new BillingError(402, "unpaid", "Your last payment did not go through. This month’s matches open as soon as it is paid.");
     if (a.onHold) return new BillingError(402, "on_hold", "This plan is paused because a payment is being disputed with the bank.");
     if (plan === FREE) return new BillingError(402, "limit", "You have used your free match. Choose a plan to analyze more.");
     const next = PAID.find((p) => p.matches > limit);

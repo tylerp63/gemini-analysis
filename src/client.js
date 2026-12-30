@@ -194,7 +194,7 @@ function renderAccess() {
   const a = state.account;
   if (isHosted() && !state.user) needs.push("<li>Your first match is free. You will be asked to sign in with Google.</li>");
   else if (isHosted() && a) {
-    const left = a.plan === "free" ? (a.left ? "This is your free match." : "You have used your free match.") : `${a.left} of ${a.limit} matches left this month.`;
+    const left = a.payment_failed ? "Your last payment did not go through." : a.plan === "free" ? (a.left ? "This is your free match." : "You have used your free match.") : `${a.left} of ${a.limit} matches left this month.`;
     needs.push(`<li><span>${left}</span>${a.left ? "" : '<button class="btn small" type="button" id="btn-needs-plan">See plans</button>'}</li>`);
   } else if (!state.user) needs.push("<li>You will be asked to sign in with Google first.</li>");
   if (!hasUsableApiKey()) {
@@ -345,7 +345,7 @@ function planSummary() {
   if (!state.user) return "Your first match is free. Pick a plan when you need more.";
   if (!a) return "Checking your plan.";
   if (a.on_hold) return "Your plan is paused because a payment is being disputed with the bank.";
-  if (a.payment_failed) return "Your last payment did not go through. Update your card to keep your plan.";
+  if (a.payment_failed) return "Your last payment did not go through, so this month’s matches are on hold. Open the billing page below to pay it.";
   if (a.plan === "free") return a.left ? "You are on Free, with one match to try." : "You are on Free, and have used your free match.";
   return `You are on ${a.plan_name}, with ${a.left} of ${a.limit} matches left. ${a.cancels ? "It ends" : "It renews"} on ${dateOf(a.renews_at)}.`;
 }
