@@ -85,7 +85,7 @@ Worker: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-4-neon`), `R2_*` as ab
 Optional tuning (`GEMINI_THINKING_LEVEL`, `GEMINI_FPS`, `GEMINI_HIGH_RESOLUTION`, `MAX_JOB_COST_USD`) is described in
 `worker/README.md`.
 
-`WORKER_MODE=mock` replays fixture events through the real callback route for local work and tests. It must
+`WORKER_MODE=mock` replays fixture events (the whole sample set for a YouTube link, its first rallies for an upload) through the real callback route for local work and tests. It must
 throw at startup when `VERCEL_ENV=production`. The UI must label mock results as simulated.
 Season trends leave simulated matches out unless the site itself runs in mock mode.
 `STRIPE_SECRET_KEY` beginning with `sk_live_` or `rk_live_` must be refused unless `ALLOW_LIVE_STRIPE=true`.
@@ -342,7 +342,7 @@ follow at once.
 Undo: `POST /api/matches/:id/events/:eventId/restore`. A deleted contact comes back as it was. An edited AI
 contact goes back to the AI's version and counts as unchecked again. If naming a winner on it had cleared other contacts'
 claims to the point, those return too, unless the owner still names a winner in that rally. A contact edited before is
-returned to how it was before the latest change by the notification's Undo. "Undo" beside a checked play always goes back
+returned to how it was before the latest change by the notification's Undo, contact by contact. "Undo" beside a checked play always goes back
 to the AI's version. An undone deletion works only from its notification.
 
 ### Follow-up
@@ -360,6 +360,7 @@ needed. Deleting a match removes it from the history.
 
 - Owner: "Advice" is the first section and opens by default. Without a chosen player it asks for the team and number.
 - Sample: the same, for #12, with an invented earlier match. Changes stay in the tab.
+- Marketing: the landing page shows the sample player's advice, worked out by the same code. Pricing leads with the promise.
 - Shared pages: no advice, no question about the player, and no sign of who the owner is. Shared contacts do not say
   which ones the owner checked, because the quick check would make that a trail to the owner's number.
 - Trends: the focus of each match and how the one before it went.

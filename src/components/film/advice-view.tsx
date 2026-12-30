@@ -169,11 +169,16 @@ function Finding({
 /** Opens the film view with exactly these plays. */
 function SeePlays({ label, ids }: { label: string; ids: readonly string[] }) {
   const { canWatch, showContacts } = useReport();
+  const text = `${canWatch ? "Watch" : "See"} ${ids.length === 1 ? "this play" : `these ${ids.length} plays`}`;
   return (
-    <Button variant="secondary" className="mt-1" onClick={() => showContacts(label, ids)}>
+    <Button
+      aria-label={`${text}: ${label}`}
+      variant="secondary"
+      className="mt-1"
+      onClick={() => showContacts(label, ids)}
+    >
       {canWatch && <Play aria-hidden="true" className="size-4" fill="currentColor" />}
-      {canWatch ? "Watch" : "See"} {ids.length === 1 ? "this play" : `these ${ids.length} plays`}
-      <span className="sr-only">: {label}</span>
+      {text}
     </Button>
   );
 }

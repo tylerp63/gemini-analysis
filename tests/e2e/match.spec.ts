@@ -40,6 +40,10 @@ test("a free analysis becomes a report that can be corrected, shared and unshare
   await expect(page.getByText(/Simulated result/)).toBeVisible();
   await checkPage(page);
 
+  // The first section is the advice. The corrections here are made in the film room.
+  await page.getByRole("tab", { name: "Film" }).click();
+  await checkPage(page);
+
   // Turn the last point around: the other team's score goes up and this team's goes down.
   const before = await score(page).innerText();
   const edits = page.getByRole("button", { name: /^Edit / });
@@ -141,7 +145,7 @@ test("an uploaded match gives video, highlight clips and a clean delete", async 
   await page.getByRole("link", { name: "Matches", exact: true }).click();
   await page.getByRole("link", { name: "New match" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New match" })).toBeVisible();
-  await page.goto(`/matches/${matchId}`);
+  await page.goto(`/matches/${matchId}?view=film`);
 
   // The original goes away once the playback copy exists.
   await expect

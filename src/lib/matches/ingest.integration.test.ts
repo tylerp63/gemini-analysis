@@ -13,7 +13,7 @@ import {
   WORKER_CALLBACK_MAX_BYTES,
   type WorkerEvent,
 } from "@/lib/contracts";
-import { computeMatchStats, sampleEvents, sampleMatch } from "@/lib/volleyball";
+import { computeMatchStats, sampleEvents, sampleMatch, sampleSetEvents } from "@/lib/volleyball";
 import { fakeR2 } from "./testing/fake-r2";
 import { type Harness, startHarness } from "./testing/harness";
 
@@ -39,6 +39,7 @@ import * as highlightDownloadRoute from "@/app/api/highlights/[id]/download/rout
 import * as matchRoute from "@/app/api/matches/[id]/route";
 import * as analyzeRoute from "@/app/api/matches/[id]/analyze/route";
 import * as eventRoute from "@/app/api/matches/[id]/events/[eventId]/route";
+import * as restoreRoute from "@/app/api/matches/[id]/events/[eventId]/restore/route";
 import * as eventsRoute from "@/app/api/matches/[id]/events/route";
 import * as exportRoute from "@/app/api/matches/[id]/export/route";
 import * as highlightsRoute from "@/app/api/matches/[id]/highlights/route";
@@ -304,6 +305,8 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
           body: { player: "#1" },
         }),
         call(eventRoute.DELETE, { params: { id: own, eventId: event!.id }, method: "DELETE" }),
+        call(restoreRoute.POST, { params: eventParams }),
+        call(restoreRoute.POST, { params: { id: own, eventId: event!.id } }),
       ]);
       expect(attempts.map((attempt) => attempt.code)).toEqual(attempts.map(() => "NOT_FOUND"));
       expect(await getMatchReport(other, id)).toBeNull();
@@ -826,6 +829,44 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect((await patch(id, contact, { player: "#1" })).code).toBe("NOT_FOUND");
     });
 
+    const restore = (id: string, eventId: string) => call(restoreRoute.POST, { params: { id, eventId } });
+    const remove = (id: string, eventId: string) =>
+      call(eventRoute.DELETE, { params: { id, eventId }, method: "DELETE" });
+
+    it("undoes corrections and deletions, with the stats", async () => {
+      const { id } = await readyMatch();
+      const before = await eventsOf(id);
+      const stats = await expectStatsInStep(id);
+      const mine = before.find((event) => event.player === "#12 OH")!;
+      await patch(id, mine.id, { player: null });
+      await patch(id, mine.id, { result: "error" });
+      const back = await restore(id, mine.id);
+      expect(back.status).toBe(200);
+      expect(back.data.events).toMatchObject([{ id: mine.id, player: "#12 OH", edited_at: null, original: null }]);
+      expect(back.data.stats).toEqual(stats);
+      expect(await eventsOf(id)).toEqual(before);
+
+      await remove(id, mine.id);
+      expect((await restore(id, mine.id)).data.events[0].deleted_at).toBeNull();
+      expect(await eventsOf(id)).toEqual(before);
+      expect(await expectStatsInStep(id)).toEqual(stats);
+      // Nothing left to undo.
+      expect((await restore(id, mine.id)).status).toBe(200);
+      expect(await eventsOf(id)).toEqual(before);
+      expect((await restore(id, randomUUID())).code).toBe("NOT_FOUND");
+    });
+
+    it("gives the point back to the contact that lost it when a named winner is undone", async () => {
+      const { id } = await readyMatch();
+      const before = await eventsOf(id);
+      const rally = before.filter((event) => event.rally_number === 1);
+      await patch(id, rally[1]!.id, { point_winner: "team_a" });
+      expect((await eventsOf(id)).filter((event) => event.rally_number === 1 && event.point_winner)).toHaveLength(1);
+      expect((await restore(id, rally[1]!.id)).data.events).toHaveLength(2);
+      expect(await eventsOf(id)).toEqual(before);
+      await expectStatsInStep(id);
+    });
+
     it("clears a stale point winner and keeps the AI's first version", async () => {
       const { id } = await readyMatch();
       const kill = (await eventsOf(id)).find((event) => event.result === "kill")!;
@@ -1071,6 +1112,23 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect(await getSharedReport("' or 1=1")).toBeNull();
     });
 
+    it("does not give away which contacts the owner checked", async () => {
+      const { id } = await readyMatch();
+      const link = await share(id);
+      const token = tokenOf(link.data.url);
+      const before = (await getSharedReport(token))!;
+      for (const event of (await eventsOf(id)).filter((other) => other.player === "#12 OH")) {
+        await call(eventRoute.PATCH, {
+          params: { id, eventId: event.id },
+          method: "PATCH",
+          body: { description: event.description },
+        });
+      }
+      const after = (await getSharedReport(token))!;
+      expect(after.events).toEqual(before.events);
+      expect(JSON.stringify(after)).not.toMatch(/edited_at|"original"|my_player|last_focus/);
+    });
+
     it("needs a finished report", async () => {
       expect((await share(await createMatch())).code).toBe("INVALID_STATE");
     });
@@ -1119,6 +1177,72 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
     expect((await getTrends(user)).totals.matches).toBe(2);
   });
 
+  describe("follow-up between matches", () => {
+    /** A finished match of the whole sample set, on a given day, for one player. */
+    async function played(date: string, player: string | null = "#12") {
+      const events = sampleSetEvents.map(({ id: _id, ...event }) => ({ ...event, t: event.t + 100 }));
+      const { id } = await readyMatch("youtube", { events });
+      const body = { match_date: date, ...(player && { my_team: "team_a", my_player: player }) };
+      await call(matchRoute.PATCH, { params: { id }, method: "PATCH", body });
+      return id;
+    }
+    const lastFocus = async (id: string) => (await getMatchReport(user, id))!.last_focus;
+
+    it("finds the focus of the last match by date, and follows its corrections", async () => {
+      const third = await played("2026-12-20");
+      const first = await played("2026-12-01");
+      const second = await played("2026-12-10");
+      const unnamed = await played("2026-12-15", null);
+      expect(await lastFocus(first)).toBeNull();
+      expect(await lastFocus(second)).toMatchObject({ match_id: first, skill: "receive" });
+      // The match without a chosen player set no focus, so the one before it still counts.
+      expect(await lastFocus(third)).toMatchObject({
+        match_id: second,
+        skill: "receive",
+        counts: { attempts: 11, trouble: 6, left_out: 0 },
+      });
+      expect((await getTrends(user)).focus.map(({ match_id, state }) => [match_id, state])).toEqual([
+        [first, "ready"],
+        [second, "ready"],
+        [unnamed, "no_player"],
+        [third, "ready"],
+      ]);
+
+      const pass = (await eventsOf(second)).find((event) => event.player === "#12 OH" && event.result === "pass_1")!;
+      await call(eventRoute.PATCH, { params: { id: second, eventId: pass.id }, method: "PATCH", body: { player: null } });
+      expect((await lastFocus(third))!.counts).toMatchObject({ attempts: 10, trouble: 5 });
+
+      await call(matchRoute.DELETE, { params: { id: second }, method: "DELETE" });
+      expect(await lastFocus(third)).toMatchObject({ match_id: first });
+    }, 20_000);
+
+    it("reads reports from before the advice, and brings their stored stats up to date once", async () => {
+      const old = await played("2026-12-01");
+      const next = await played("2026-12-02");
+      const makeOld = () =>
+        h.sql("update matches set stats = (stats - 'focus') || '{\"engine_version\": 2}' where id = $1", [old]);
+      await makeOld();
+      expect(await lastFocus(next)).toMatchObject({ match_id: old, skill: "receive" });
+      await expectStatsInStep(old);
+      await makeOld();
+      expect((await getTrends(user)).focus[0]).toMatchObject({ match_id: old, skill: "receive" });
+      await expectStatsInStep(old);
+    });
+
+    it("never compares real with simulated matches, or with someone else's", async () => {
+      const simulated = await played("2026-12-01");
+      await h.sql("update matches set is_simulated = true where id = $1", [simulated]);
+      const mine = await played("2026-12-02");
+      expect(await lastFocus(mine)).toBeNull();
+      const me = user;
+      user = await h.createUser();
+      mocks.user = { id: user, email: "" };
+      const theirs = await played("2026-12-03");
+      expect(await lastFocus(theirs)).toBeNull();
+      user = me;
+    });
+  });
+
   describe("simulated worker", () => {
     it("runs a trial through the real callback route and labels it", async () => {
       vi.stubEnv("WORKER_MODE", "mock");
@@ -1129,7 +1253,8 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       const report = (await getMatchReport(user, id))!;
       expect(report.match).toMatchObject({ status: "ready", is_simulated: true });
       expect(report.match.title).toMatch(/simulated/i);
-      expect(report.events).toHaveLength(sampleEvents.length);
+      // The whole set, so that there is enough for advice.
+      expect(report.events).toHaveLength(sampleSetEvents.length);
       expect(report.events[0]!.t).toBe(101);
       expect(mocks.send).not.toHaveBeenCalled();
     }, 20_000);

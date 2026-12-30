@@ -140,6 +140,7 @@ function WaitingRow({ event, onLeave, onFix }: { event: ScoredEvent; onLeave: ()
       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
         <Button
           id={checkId(event)}
+          aria-label={`That was me${about}`}
           size="sm"
           variant="secondary"
           onClick={() => {
@@ -147,11 +148,10 @@ function WaitingRow({ event, onLeave, onFix }: { event: ScoredEvent; onLeave: ()
             void confirmEvent(event);
           }}
         >
-          <span>
-            That was me<span className="sr-only">{about}</span>
-          </span>
+          That was me
         </Button>
         <Button
+          aria-label={`Not me${about}`}
           size="sm"
           variant="secondary"
           onClick={() => {
@@ -159,11 +159,10 @@ function WaitingRow({ event, onLeave, onFix }: { event: ScoredEvent; onLeave: ()
             void notMe(event);
           }}
         >
-          <span>
-            Not me<span className="sr-only">{about}</span>
-          </span>
+          Not me
         </Button>
         <Button
+          aria-label={`Fix${about}`}
           size="sm"
           variant="ghost"
           onClick={() => {
@@ -171,9 +170,7 @@ function WaitingRow({ event, onLeave, onFix }: { event: ScoredEvent; onLeave: ()
             editEvent(event);
           }}
         >
-          <span>
-            Fix<span className="sr-only">{about}</span>
-          </span>
+          Fix
         </Button>
       </div>
     </li>
@@ -198,6 +195,7 @@ function CheckedRow({
         <p className="text-muted">{mine ? "Counts as yours" : event.player ? `Now ${event.player}` : "Not yours"}</p>
       </div>
       <Button
+        aria-label={`Undo: ${contactText(event).toLowerCase()} at ${formatTimestamp(event.t)}`}
         size="sm"
         variant="ghost"
         onClick={() => {
@@ -205,9 +203,7 @@ function CheckedRow({
           void restoreEvent(event);
         }}
       >
-        <span>
-          Undo<span className="sr-only">: {contactText(event).toLowerCase()} at {formatTimestamp(event.t)}</span>
-        </span>
+        Undo
       </Button>
     </li>
   );

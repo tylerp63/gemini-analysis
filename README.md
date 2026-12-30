@@ -44,7 +44,7 @@ Actions runs all of these.
 | `src/app` | Pages and API routes |
 | `src/config` | Product name, plans, limits, security headers |
 | `src/lib/contracts.ts` | Request, response, worker and database types shared by the whole app |
-| `src/lib/volleyball` | Stats engine, season trends and the sample match |
+| `src/lib/volleyball` | Stats engine, player advice, season trends and the sample match |
 | `src/lib/billing`, `src/lib/credits` | Stripe and match credits |
 | `src/lib/matches`, `src/lib/worker`, `src/lib/r2` | Uploads, jobs, callbacks, storage and clean-up |
 | `src/components` | Interface components and the film room |

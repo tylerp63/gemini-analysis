@@ -47,11 +47,12 @@ test("the landing page leads to the sample and the prices", async ({ page }) => 
 test("the sample report plays and opens every section without an account", async ({ page }) => {
   await page.goto("/sample");
   await expect(page.getByRole("main")).toContainText(/sample/i);
+  await page.getByRole("tab", { name: "Film" }).click();
   await page.getByRole("button", { name: "Next rally" }).click();
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.getByRole("button", { name: "Pause" }).click();
-  for (const section of ["Stats", "Court", "Momentum", "Notes", "Highlights"]) {
+  for (const section of ["Stats", "Court", "Momentum", "Notes", "Highlights", "Film", "Advice"]) {
     await page.getByRole("tab", { name: section }).click();
     await expect(page.getByRole("tab", { name: section })).toHaveAttribute("aria-selected", "true");
     await checkPage(page);

@@ -79,7 +79,8 @@ function Coverage() {
     ...(coverage.average_confidence === null
       ? []
       : ([["Average AI confidence", `${Math.round(coverage.average_confidence * 100)}%`]] as [string, string][])),
-    ["Checked or corrected", String(coverage.corrected_count)],
+    // A shared page is not told which contacts the owner checked.
+    ...(mode === "shared" ? [] : ([["Checked or corrected", String(coverage.corrected_count)]] as [string, string][])),
   ];
   return (
     <aside className="rounded-lg border border-line bg-surface p-5 text-sm">
