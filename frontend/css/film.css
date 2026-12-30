@@ -332,7 +332,8 @@ summary:hover { color: var(--brand); }
   .clock, .workspace:not([data-view="film"]) .clock { margin: 0 auto; min-width: 0; font-size: 0.875rem; }
   .topbar .wide { display: none; }
   .filters { gap: 0.25rem; grid-template-columns: 1.14fr 1fr 1fr; }
-  .report-stats thead th:last-child { white-space: normal; }
+  .report-stats table { table-layout: fixed; }
+  .report-stats thead th { white-space: normal; font-size: 0.75rem; vertical-align: bottom; }
   .filters .select { padding-inline: 0.5rem 1.375rem; background-position: right 0.4rem center; }
   .box tbody th { max-width: 6rem; }
   .btn.small.icon-only { width: 38px; min-height: 40px; }

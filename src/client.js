@@ -751,7 +751,7 @@ function renderShotMap() {
   const grouped = shots.length > ROUTE_THRESHOLD;
   const tally = (o) => shots.filter((x) => x.outcome === o).length;
   const untracked = (s.events || []).filter(
-    (e) => (skill === "all" ? ["attack", "serve"].includes(e.action) : e.action === skill) && inScope(e) && !(e.zone_from && e.zone_to)
+    (e) => (skill === "all" ? ["attack", "serve"].includes(e.action) : e.action === skill) && inScope(e) && (!pick.outcome || outcomeOf(e) === pick.outcome) && !(e.zone_from && e.zone_to)
   ).length;
   const outcomes = (mark) =>
     [["scores", "Scored"], ["play", "Stayed in play"], ["error", "Error or blocked"]]
