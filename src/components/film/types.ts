@@ -1,6 +1,6 @@
 import type { HighlightRow, ShareLinkUserRow, StoredTeam } from "@/lib/contracts";
 import type { MatchVideo, SharedReport } from "@/lib/matches";
-import type { CorrectedEvent, TeamId } from "@/lib/volleyball";
+import type { CorrectedEvent, LastFocus, TeamId } from "@/lib/volleyball";
 
 /** The match fields the report reads. On shared pages `id`, `my_team` and `my_player` are null. */
 export type ReportMatch = SharedReport["match"] & {
@@ -24,6 +24,8 @@ export type ReportMode = "owner" | "shared" | "sample";
 export interface OwnerExtras {
   highlights: HighlightRow[];
   shareLinks: ShareLinkUserRow[];
+  /** From the most recent earlier match that set one. */
+  lastFocus?: LastFocus | null;
 }
 
 export interface TeamView {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, CircleAlert, Pencil, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, CircleAlert, Pencil, Plus } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Button, cn, Select } from "@/components/ui";
 import {
@@ -65,7 +65,7 @@ export function PlaysView() {
 
   return (
     <div className="flex min-h-0 flex-col lg:h-[min(40rem,calc(100dvh-2rem))]">
-      <Filters />
+      {filter.only ? <OnlyThese label={filter.only.label} /> : <Filters />}
       <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-muted lg:min-h-10">
         <p aria-live="polite">
           {contactMode ? plural(contacts.length, "play") : plural(groups.length, "rally", "rallies")}
@@ -75,7 +75,7 @@ export function PlaysView() {
               onClick={() => setFilter(NO_FILTER)}
               className="ml-2 min-h-11 cursor-pointer font-medium text-accent underline-offset-4 hover:underline lg:min-h-8"
             >
-              Clear
+              {filter.only ? "Show all plays" : "Clear"}
             </button>
           )}
         </p>
@@ -86,6 +86,27 @@ export function PlaysView() {
         )}
       </div>
       {contactMode ? <ContactList contacts={contacts} /> : <RallyList groups={groups} />}
+    </div>
+  );
+}
+
+/** The heading over the plays behind one piece of advice. Takes the focus, because the button that led here is gone. */
+function OnlyThese({ label }: { label: string }) {
+  const { openAdvice } = useReport();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [label]);
+  return (
+    <div className="grid justify-items-start gap-x-4 lg:min-h-10">
+      <button
+        type="button"
+        onClick={openAdvice}
+        className="-ml-1 flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline lg:min-h-8"
+      >
+        <ChevronLeft aria-hidden="true" className="size-4" /> Back to advice
+      </button>
+      <h2 ref={heading} tabIndex={-1} data-film-keys="" className="text-base font-semibold focus:outline-none">
+        {label}
+      </h2>
     </div>
   );
 }
@@ -442,7 +463,7 @@ const ContactRow = memo(function ContactRow({ event, active, context, review }: 
               type="button"
               aria-label="This is correct"
               title="This is correct"
-              onClick={() => confirmEvent(event)}
+              onClick={() => void confirmEvent(event)}
               className="grid size-11 cursor-pointer place-items-center rounded-md text-accent hover:bg-sunken lg:size-9"
             >
               <Check aria-hidden="true" className="size-5" />

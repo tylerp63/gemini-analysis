@@ -4,6 +4,7 @@ import { EmptyState, LinkButton } from "@/components/ui";
 import { getTrends } from "@/lib/matches";
 import type { SeasonTrends, TrendSkipReason } from "@/lib/volleyball";
 import { requireAppUser } from "../_lib/session";
+import { FocusHistory } from "./_components/focus-history";
 import { Season } from "./_components/season";
 
 export const metadata: Metadata = { title: "Trends" };
@@ -16,18 +17,21 @@ const REASONS: Record<TrendSkipReason, string> = {
 
 export default async function TrendsPage() {
   const user = await requireAppUser();
-  const { points, skipped } = await getTrends(user.id);
+  const { points, skipped, focus } = await getTrends(user.id);
 
   return (
     <main id="main" className="page py-8 sm:py-12">
       <div className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Trends</h1>
         <p className="mt-2 text-muted">
-          Your own numbers from every match. They are AI estimates, plus your corrections.
+          What you worked on and your own numbers from every match. They are AI estimates, plus your corrections.
         </p>
       </div>
       {points.length > 0 ? (
-        <Season points={points} />
+        <>
+          <FocusHistory entries={focus} />
+          <Season points={points} />
+        </>
       ) : (
         <div className="border-y border-line">
           <EmptyState

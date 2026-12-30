@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { MatchStats, ScoredEvent, TeamId } from "@/lib/volleyball";
+import type { LastFocus, MatchStats, ScoredEvent, TeamId } from "@/lib/volleyball";
 import type { PlayFilter } from "./model/plays";
 import type { PlannedClip } from "./model/clips";
 import type { FilmVideo, ReportEvent, ReportMatch, ReportMode, TeamViews } from "./types";
@@ -33,7 +33,18 @@ export interface ReportContextValue {
   watch(time: number): void;
   editEvent(event: ReportEvent): void;
   addEvent(): void;
-  confirmEvent(event: ReportEvent): void;
+  confirmEvent(event: ReportEvent): Promise<void>;
+  /** Takes the owner's number off a contact. */
+  notMe(event: ReportEvent): Promise<void>;
+  /** Back to the AI's version. */
+  restoreEvent(event: ReportEvent): Promise<void>;
+  /** The focus set by the owner's last match, for the follow-up. */
+  lastFocus: LastFocus | null;
+  /** Says who the owner is in this match. Rejects when it could not be saved. */
+  choosePlayer(team: TeamId, player: string): Promise<void>;
+  /** Opens the film view with exactly these contacts and plays them. */
+  showContacts(label: string, ids: readonly string[]): void;
+  openAdvice(): void;
   reel: {
     clips: readonly PlannedClip[];
     index: number;

@@ -19,6 +19,7 @@ import {
   sampleEvents,
   sampleMatch,
 } from "@/lib/volleyball";
+import { AdvicePreview } from "./_components/advice-preview";
 import { CorrectionDemo } from "./_components/correction-demo";
 import { SampleDemo } from "./_components/sample-demo";
 
@@ -32,12 +33,12 @@ export default function HomePage() {
     <main id="main">
       <section className="page pt-8 pb-14 sm:pt-16 sm:pb-20">
         <h1 className="max-w-[13ch] text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.04em] sm:text-7xl lg:text-[5.75rem]">
-          Every touch in your match, written down.
+          Know what to work on after every match.
         </h1>
         <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,34rem)_auto] lg:items-end lg:justify-between">
           <p className="text-lg text-pretty text-muted">
-            Add the video of a volleyball match. You get the score rally by rally, a box score for both
-            teams, and a film room where each number opens the plays behind it.
+            Add the video of your volleyball match and your jersey number. You see what cost you points, what
+            worked and what to practice next, and you can watch every play behind it.
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <LinkButton href="/signup" size="lg">
@@ -49,6 +50,18 @@ export default function HomePage() {
           </div>
         </div>
         <div className="mt-10 sm:mt-14">
+          <AdvicePreview />
+        </div>
+      </section>
+
+      <section className="border-t border-line">
+        <div className="page grid gap-8 py-14 sm:py-20">
+          <Lead title="Every touch behind it">
+            <p>
+              The report lists each contact, rally by rally, next to the video. That is where the advice comes from,
+              and where you check it.
+            </p>
+          </Lead>
           <SampleDemo />
         </div>
       </section>

@@ -33,6 +33,7 @@ const rallies = groupByRally(events, stats.rallies);
 
 const nothing = () => undefined;
 const later = () => Promise.resolve();
+const change = () => Promise.resolve(later);
 
 /** The film room's own court component reads this. The front page only watches, so every action is empty. */
 const report: ReportContextValue = {
@@ -58,7 +59,7 @@ const report: ReportContextValue = {
   videoDeletedAt: null,
   canWatch: true,
   canEdit: false,
-  edits: { events: sampleEvents, saving: false, create: later, update: later, remove: later },
+  edits: { events: sampleEvents, saving: false, create: change, update: change, remove: change, restore: later },
   skipBreaks: false,
   setSkipBreaks: nothing,
   filter: NO_FILTER,
@@ -67,7 +68,13 @@ const report: ReportContextValue = {
   watch: nothing,
   editEvent: nothing,
   addEvent: nothing,
-  confirmEvent: nothing,
+  confirmEvent: later,
+  notMe: later,
+  restoreEvent: later,
+  lastFocus: null,
+  choosePlayer: later,
+  showContacts: nothing,
+  openAdvice: nothing,
   reel: { clips: [], index: -1, start: nothing, stop: nothing },
 };
 

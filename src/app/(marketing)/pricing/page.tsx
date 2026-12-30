@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { LinkButton } from "@/components/ui";
 import { extraMatch, formatPrice, limits, type Plan, plans } from "@/config/plans";
 import { BillingButton } from "@/lib/billing/redirect-button";
+import { MIN_PLAYS } from "@/lib/volleyball";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -16,6 +17,10 @@ const questions: { question: string; answer: string }[] = [
     question: "What does one match credit cover?",
     answer:
       "One analysis of up to 150 minutes from one video. Corrections, share links, highlight clips and watching the report again are included.",
+  },
+  {
+    question: "How much video does the advice need?",
+    answer: `At least ${MIN_PLAYS} plays by you. A full set is often enough and a whole match is better. Ten minutes may not be, but you still get the full report for that part.`,
   },
   {
     question: "What if an analysis fails?",
@@ -40,9 +45,12 @@ export default function PricingPage() {
   return (
     <main id="main" className="page py-12 sm:py-16">
       <header className="grid max-w-2xl gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Pricing</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          Know what to work on after every match
+        </h1>
         <p className="text-muted">
-          Try it on ten minutes of your own match for free. Pay when you want the whole match.
+          Every plan shows one player what cost points, what worked and what to practice next, with the plays to prove
+          it. Try ten minutes of your own match for free. Pay when you want the whole match.
         </p>
       </header>
 

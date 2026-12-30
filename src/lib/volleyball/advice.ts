@@ -391,10 +391,14 @@ export function focusLines(events: readonly Contact[], rallies: readonly RallyRe
   });
 }
 
-/** Contacts by this team without a readable number that count as trouble in lost rallies. Some may be the player's. */
+/**
+ * Contacts by this team without a readable number that count as trouble in lost rallies. Some may be the player's.
+ * Ones the owner has looked at are left out: they took their own number off some of them.
+ */
 export function unnamedTrouble(events: readonly Contact[], rallies: readonly RallyResult[], team: TeamId): string[] {
   const lost = new Set(rallies.filter((rally) => rally.point_winner === otherTeam(team)).map(rallyId));
   return events
-    .filter((event) => event.team === team && !playerKey(event.player) && isTrouble(event) && lost.has(rallyId(event)))
+    .filter((event) => event.team === team && !playerKey(event.player) && !event.edited_at)
+    .filter((event) => isTrouble(event) && lost.has(rallyId(event)))
     .map((event) => event.id);
 }

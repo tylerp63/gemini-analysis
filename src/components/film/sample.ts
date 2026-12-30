@@ -1,11 +1,15 @@
 import {
   SAMPLE_DURATION_SECONDS,
+  SAMPLE_SET_SECONDS,
   sampleEvents,
+  sampleLastFocus,
   sampleMatch,
+  sampleSet,
+  sampleSetEvents,
 } from "@/lib/volleyball";
 import type { ReportProps } from "./report";
 
-/** The sample report. It is shown the way player #12 would see it. */
+/** The first rallies of the sample as a report. It is shown the way player #12 would see it. */
 export const sampleReport: ReportProps = {
   mode: "sample",
   video: { type: "sample", offset: 0 },
@@ -24,4 +28,17 @@ export const sampleReport: ReportProps = {
     my_team: "team_a",
     my_player: "#12",
   },
+};
+
+/** The whole first set, which is enough for advice, with an invented earlier match to follow up on. */
+export const sampleSetReport: ReportProps = {
+  ...sampleReport,
+  events: sampleSetEvents,
+  match: {
+    ...sampleReport.match,
+    title: sampleSet.title,
+    window_end: SAMPLE_SET_SECONDS,
+    tactical_summary: sampleSet.tactical_summary,
+  },
+  extras: { highlights: [], shareLinks: [], lastFocus: sampleLastFocus },
 };

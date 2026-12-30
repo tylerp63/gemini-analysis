@@ -76,13 +76,15 @@ export interface PlayFilter {
   player: string | null;
   kind: PlayKind;
   review: boolean;
+  /** Exactly these contacts, for example the ones behind a piece of advice. */
+  only?: { label: string; ids: readonly string[] } | null;
 }
 
 export const NO_FILTER: PlayFilter = { set: null, team: null, player: null, kind: "all", review: false };
 
 /** Filtering by set still shows whole rallies. Anything else shows single contacts. */
 export function isContactFilter(filter: PlayFilter): boolean {
-  return filter.team !== null || filter.kind !== "all" || filter.review;
+  return filter.team !== null || filter.kind !== "all" || filter.review || Boolean(filter.only);
 }
 
 export function matchesFilter(event: VolleyballEvent, filter: PlayFilter): boolean {
@@ -90,6 +92,7 @@ export function matchesFilter(event: VolleyballEvent, filter: PlayFilter): boole
   if (filter.team !== null && event.team !== filter.team) return false;
   if (filter.player !== null && playerKey(event.player) !== filter.player) return false;
   if (filter.review && !needsReview(event)) return false;
+  if (filter.only && !filter.only.ids.includes(event.id)) return false;
   return isPlayKind(event, filter.kind);
 }
 

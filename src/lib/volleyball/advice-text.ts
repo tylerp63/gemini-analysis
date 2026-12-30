@@ -1,4 +1,4 @@
-import type { CostFinding, Pattern, PracticeFocus } from "./advice";
+import type { CostFinding, Pattern } from "./advice";
 import type { FollowUp } from "./follow-up";
 import { MIN_ATTEMPTS, MIN_EVIDENCE } from "./limits";
 import type { CourtZone, Skill, SkillCounts } from "./types";
@@ -137,7 +137,7 @@ export function costText(cost: CostFinding): FindingText {
   if (cost.kind === "check") {
     body.push(
       `${capital(TROUBLE_ONE[skill])} may have come up in ${points(count)} your team lost. The AI was unsure about too many of these plays to say so.`,
-      "Check them below and this will update.",
+      "Answer the quick check and this will update.",
     );
     return { title: `Maybe: ${lower(TROUBLE_TITLES[skill])}`, body };
   }
@@ -165,7 +165,7 @@ export function costText(cost: CostFinding): FindingText {
   }
   if (unsure.length > 0) {
     body.push(
-      `The AI was unsure about ${unsure.length === contactsOf(cost) ? "these plays" : `${unsure.length} of these plays`}. Check ${unsure.length === 1 ? "it" : "them"} below.`,
+      `The AI was unsure about ${unsure.length === contactsOf(cost) ? "these plays" : `${unsure.length} of these plays`}. Look at ${unsure.length === 1 ? "it" : "them"} in the quick check.`,
     );
   }
   return { title: TROUBLE_TITLES[skill], body };
@@ -194,11 +194,7 @@ export const NO_COST_TEXT =
   `No kind of mistake came up in ${MIN_EVIDENCE} or more points your team lost, so there is no pattern to point at.`;
 export const NO_WORKED_TEXT = "Nothing came up often enough in the points your team won to call it a pattern.";
 
-export function focusText({ skill, reason }: PracticeFocus): string {
-  return reason === "cost"
-    ? `Your focus until the next match: ${FOCUS_NAMES[skill]}.`
-    : `Nothing stood out as a problem, so keep building on what worked: ${FOCUS_NAMES[skill]}.`;
-}
+export const BUILD_TEXT = "Nothing stood out as a problem, so keep building on what worked.";
 
 export const FOCUS_NAMES: Record<Skill, string> = {
   serve: "getting serves in",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   type KeyboardEvent,
   useCallback,
@@ -12,14 +13,16 @@ import {
 } from "react";
 import { cn, useToast } from "@/components/ui";
 import type { CreateEventBody, HighlightRow, ShareLinkUserRow } from "@/lib/contracts";
-import { computeMatchStats, playerKey, scoreEvents } from "@/lib/volleyball";
+import { computeMatchStats, playerKey, scoreEvents, type TeamId } from "@/lib/volleyball";
 import { errorMessage } from "@/lib/api-client";
+import { AdviceView } from "./advice-view";
+import { api } from "./api";
 import { CourtView } from "./court-view";
 import { DetailsDialog } from "./details-dialog";
 import { EventDialog, type EventDraft } from "./event-dialog";
 import { HighlightsView, useHighlightPolling } from "./highlights-view";
-import { type PlannedClip, reelStep } from "./model/clips";
-import { changedFields } from "./model/edits";
+import { buildClips, type PlannedClip, reelStep } from "./model/clips";
+import { bodyOf, changedFields } from "./model/edits";
 import { contactAt, LEAD_IN_SECONDS, nextRallyNumber, NO_FILTER, type PlayFilter, skipDeadTime } from "./model/plays";
 import { MomentumView } from "./momentum-view";
 import { NotesView } from "./notes-view";
@@ -32,9 +35,10 @@ import { ShareDialog } from "./share-dialog";
 import { Stage, type StageLayout } from "./stage";
 import { StatsView } from "./stats-view";
 import { type FilmVideo, type OwnerExtras, type ReportEvent, type ReportMatch, type ReportMode, teamViews } from "./types";
-import { useEdits } from "./use-edits";
+import { type Undo, useEdits } from "./use-edits";
 
 const VIEWS = [
+  { id: "advice", label: "Advice", wide: true },
   { id: "film", label: "Film", wide: false },
   { id: "stats", label: "Stats", wide: true },
   { id: "court", label: "Court", wide: false },
@@ -42,7 +46,10 @@ const VIEWS = [
   { id: "notes", label: "Notes", wide: true },
   { id: "highlights", label: "Highlights", wide: false },
 ] as const;
-type ViewId = (typeof VIEWS)[number]["id"];
+type View = (typeof VIEWS)[number];
+type ViewId = View["id"];
+/** Advice is about the owner, so a shared page has no such section. The first section opens by default. */
+const SHARED_VIEWS: readonly View[] = VIEWS.filter((view) => view.id !== "advice");
 
 export interface ReportProps {
   mode: ReportMode;
@@ -54,7 +61,9 @@ export interface ReportProps {
 }
 
 export function Report({ mode, match: initialMatch, events: initialEvents, video, videoDeletedAt = null, extras }: ReportProps) {
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
+  const undoToast = useRef(0);
+  const router = useRouter();
   const [match, setMatch] = useState(initialMatch);
   const [player] = useState(
     () => new MatchPlayer({ offset: "offset" in video ? video.offset : 0, start: match.window_start }),
@@ -66,7 +75,8 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
   const canWatch = video.type !== "none";
   const canEdit = mode !== "shared";
 
-  const [view, setView] = useView();
+  const views: readonly View[] = mode === "shared" ? SHARED_VIEWS : VIEWS;
+  const [view, setView] = useView(views);
   const [filter, setFilter] = useState<PlayFilter>(NO_FILTER);
   const [skipBreaks, setSkipBreaks] = useState(false);
   const [draft, setDraft] = useState<EventDraft | null>(null);
@@ -102,18 +112,36 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
 
   // --- Corrections -----------------------------------------------------------------------------------------
 
+  const undone = useCallback(
+    async (undo: Undo) => {
+      try {
+        await undo();
+        toast("Undone. The report is back as it was.");
+      } catch (error) {
+        toast({ message: `Not undone. ${errorMessage(error)}`, tone: "danger" });
+      }
+    },
+    [toast],
+  );
+  const say = useCallback(
+    (message: string, undo: Undo) => {
+      // Only the latest change, so that a series of answers does not pile up over the page.
+      dismiss(undoToast.current);
+      undoToast.current = toast({ message, action: { label: "Undo", onClick: () => void undone(undo) } });
+    },
+    [toast, dismiss, undone],
+  );
+
   const save = useCallback(
     async (event: ReportEvent | null, values: CreateEventBody) => {
       try {
         if (!event) {
-          await edits.create(values);
-          toast("Contact added.");
+          say("Contact added.", await edits.create(values));
           return;
         }
         const patch = changedFields(event, values);
         if (!patch) return;
-        await edits.update(event, patch);
-        toast("Saved. The totals are updated.");
+        say("Saved. The totals are updated.", await edits.update(event, patch));
       } catch (error) {
         toast({
           message: `Not saved, so the report is back as it was. ${errorMessage(error)}`,
@@ -122,31 +150,51 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
         });
       }
     },
-    [edits, toast],
+    [edits, say, toast],
   );
 
   const remove = useCallback(
     async (event: ReportEvent) => {
       try {
-        await edits.remove(event);
-        toast("Contact deleted.");
+        say("Contact deleted.", await edits.remove(event));
       } catch (error) {
         toast({ message: `Not deleted, so it is back in the list. ${errorMessage(error)}`, tone: "danger" });
       }
     },
-    [edits, toast],
+    [edits, say, toast],
   );
 
-  const confirmEvent = useCallback(
-    async (event: ReportEvent) => {
+  const change = useCallback(
+    async (message: string, task: Promise<Undo>) => {
       try {
-        // Saving the same note marks the contact as checked without changing it.
-        await edits.update(event, { description: event.description });
+        say(message, await task);
       } catch (error) {
         toast({ message: `Not saved. ${errorMessage(error)}`, tone: "danger" });
       }
     },
-    [edits, toast],
+    [say, toast],
+  );
+  const confirmEvent = useCallback(
+    // Saving the same note marks the contact as checked without changing it.
+    (event: ReportEvent) => change("Marked as checked.", edits.update(event, { description: event.description })),
+    [change, edits],
+  );
+  const notMe = useCallback(
+    (event: ReportEvent) => change("Taken off your plays.", edits.update(event, { player: null })),
+    [change, edits],
+  );
+  const restoreEvent = useCallback((event: ReportEvent) => undone(() => edits.restore(event)), [undone, edits]);
+
+  const choosePlayer = useCallback(
+    async (team: TeamId, player: string) => {
+      const choice = { my_team: team, my_player: player };
+      if (mode !== "owner" || !match.id) return setMatch((current) => ({ ...current, ...choice }));
+      const { match: saved } = await api.updateMatch(match.id, choice);
+      setMatch((current) => ({ ...current, my_team: saved.my_team, my_player: saved.my_player }));
+      // Keeps the choice right after Back, as in useEdits.
+      router.refresh();
+    },
+    [mode, match.id, router],
   );
 
   const editEvent = useCallback(
@@ -157,19 +205,7 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
       player.pause();
       setDraft({
         event,
-        values: {
-          set_number: event.set_number,
-          rally_number: event.rally_number,
-          t: event.t,
-          team: event.team,
-          player: event.player,
-          action: event.action,
-          result: event.result,
-          point_winner: event.point_winner,
-          zone_from: event.zone_from,
-          zone_to: event.zone_to,
-          description: event.description,
-        },
+        values: bodyOf(event),
       });
     },
     [edits.events, player],
@@ -233,7 +269,7 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
     if (!canWatch || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
     // Keys belong to the control that has focus. Only the page itself and the video area give them to us.
-    if (target !== document.body && !target.closest("[data-film-stage]")) return;
+    if (target !== document.body && !target.closest("[data-film-stage], [data-film-keys]")) return;
     const isButton = target.closest("button, select, input, a") !== null;
     if (event.key === " " && !isButton) player.toggle();
     else if (event.key === "ArrowLeft") player.skip(-3);
@@ -280,6 +316,21 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
     [player],
   );
 
+  const showContacts = useCallback(
+    (label: string, ids: readonly string[]) => {
+      showPlays({ only: { label, ids } });
+      if (!canWatch) return;
+      const chosen = events.filter((event) => ids.includes(event.id));
+      startReel(buildClips(chosen, stats.rallies, teams, "play", { start: match.window_start, end: match.window_end }));
+    },
+    [showPlays, canWatch, events, stats.rallies, teams, match.window_start, match.window_end, startReel],
+  );
+  const openAdvice = useCallback(() => {
+    setFilter(NO_FILTER);
+    openView("advice");
+    window.scrollTo({ top: 0 });
+  }, [openView]);
+
   const context: ReportContextValue = {
     mode,
     match,
@@ -301,6 +352,16 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
     editEvent,
     addEvent,
     confirmEvent,
+    notMe,
+    restoreEvent,
+    // The sample's earlier match belongs to the player it opens with.
+    lastFocus:
+      mode === "sample" && playerKey(match.my_player) !== playerKey(initialMatch.my_player)
+        ? null
+        : (extras?.lastFocus ?? null),
+    choosePlayer,
+    showContacts,
+    openAdvice,
     reel: { clips: reelClips, index: reelIndex, start: startReel, stop: stopReel },
   };
 
@@ -310,7 +371,7 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
         <div className="page grid grid-cols-1 gap-5 pt-6 pb-16 sm:pt-8">
           <ReportHeader />
           <div className="flex flex-col-reverse gap-x-6 lg:flex-row lg:items-center lg:justify-between lg:border-b lg:border-line">
-            <ViewTabs view={view} onChange={openView} />
+            <ViewTabs views={views} view={view} onChange={openView} />
             {mode === "owner" && (
               <div className="-ml-3 lg:-mr-3 lg:ml-0">
                 <ReportActions onShare={() => setSharing(true)} onDetails={() => setEditingDetails(true)} />
@@ -335,6 +396,7 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
               }}
             />
             <div className={cn("min-w-0", layout === "docked" && "lg:pb-64")}>
+              {view === "advice" && <AdviceView />}
               {view === "film" && <PlaysView />}
               {view === "stats" && <StatsView />}
               {view === "court" && <CourtView />}
@@ -360,19 +422,27 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
   );
 }
 
-function ViewTabs({ view, onChange }: { view: ViewId; onChange: (view: ViewId) => void }) {
+function ViewTabs({
+  views,
+  view,
+  onChange,
+}: {
+  views: readonly View[];
+  view: ViewId;
+  onChange: (view: ViewId) => void;
+}) {
   const list = useRef<HTMLDivElement>(null);
   const onKeyDown = (event: KeyboardEvent) => {
-    const index = VIEWS.findIndex((item) => item.id === view);
+    const index = views.findIndex((item) => item.id === view);
     const next = {
-      ArrowRight: (index + 1) % VIEWS.length,
-      ArrowLeft: (index - 1 + VIEWS.length) % VIEWS.length,
+      ArrowRight: (index + 1) % views.length,
+      ArrowLeft: (index - 1 + views.length) % views.length,
       Home: 0,
-      End: VIEWS.length - 1,
+      End: views.length - 1,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    onChange(VIEWS[next]!.id);
+    onChange(views[next]!.id);
     list.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
   };
   // On phones the row scrolls sideways. Keep the chosen tab in sight.
@@ -391,7 +461,7 @@ function ViewTabs({ view, onChange }: { view: ViewId; onChange: (view: ViewId) =
       onKeyDown={onKeyDown}
       className="relative -mx-4 flex gap-1 overflow-x-auto border-line px-4 [scrollbar-width:none] max-lg:border-b sm:mx-0 sm:px-0 lg:-mb-px"
     >
-      {VIEWS.map((item) => {
+      {views.map((item) => {
         const selected = item.id === view;
         return (
           <button
@@ -425,22 +495,27 @@ const subscribeView = (listener: () => void) => {
     window.removeEventListener(VIEW_CHANGE, listener);
   };
 };
-function readView(): ViewId {
+function readView(views: readonly View[]): ViewId {
   const name = new URLSearchParams(window.location.search).get("view");
-  return VIEWS.find((item) => item.id === name)?.id ?? "film";
+  return (views.find((item) => item.id === name) ?? views[0]!).id;
 }
 
 /** The open section lives in the address, so reload, back and links to a section work. */
-function useView(): [ViewId, (view: ViewId) => void] {
-  const view = useSyncExternalStore(subscribeView, readView, () => "film" as const);
+function useView(views: readonly View[]): [ViewId, (view: ViewId) => void] {
+  const first = views[0]!.id;
+  const view = useSyncExternalStore(
+    subscribeView,
+    () => readView(views),
+    () => first,
+  );
   const setView = useCallback((next: ViewId) => {
-    if (next === readView()) return;
+    if (next === readView(views)) return;
     const url = new URL(window.location.href);
-    if (next === "film") url.searchParams.delete("view");
+    if (next === first) url.searchParams.delete("view");
     else url.searchParams.set("view", next);
     window.history.pushState(null, "", url);
     // The browser fires no event for pushState.
     window.dispatchEvent(new Event(VIEW_CHANGE));
-  }, []);
+  }, [views, first]);
   return [view, setView];
 }

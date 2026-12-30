@@ -54,20 +54,14 @@ export default async function MatchPage({ params }: MatchPageProps) {
             my_team: match.my_team,
             my_player: match.my_player,
           }}
-          events={report.events.map(({ match_id: _m, original, created_at: _c, ...event }) => ({
-            ...event,
-            original: original && {
-              team: original.team,
-              action: original.action,
-              result: original.result,
-              point_winner: original.point_winner,
-            },
-          }))}
+          // The AI's version of a corrected contact goes along, so that undoing works at once.
+          events={report.events.map(({ match_id: _m, created_at: _c, ...event }) => event)}
           video={filmVideo(report)}
           videoDeletedAt={match.video_deleted_at ?? match.video_expires_at}
           extras={{
             highlights: report.highlights.map((item) => ({ ...item, output_key: null })),
             shareLinks: report.share_links,
+            lastFocus: report.last_focus,
           }}
         />
       ) : (

@@ -6,7 +6,7 @@ export const site = {
   url: "https://setpointfilm.com",
   supportEmail: "support@setpointfilm.com",
   description:
-    "Turn a full volleyball match video into a rally-by-rally report with box scores, a court map and a synced film room.",
+    "Know what to work on after every volleyball match. Add the video and see what cost you points, what worked and what to practice next, with every play to watch.",
   /** Change this whenever the terms change. It is stored with each acceptance. */
   termsVersion: "2026-12-draft",
   minimumAge: 13,

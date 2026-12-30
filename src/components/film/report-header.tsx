@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { useReport } from "./report-context";
 
 export function ReportHeader() {
-  const { mode, match, edits, video } = useReport();
+  const { mode, match, me, edits, video } = useReport();
   const expires = video.type === "upload" ? video.expires_at : null;
   return (
     <header className="flex flex-col gap-x-10 gap-y-4 lg:flex-row lg:items-center lg:justify-between">
@@ -19,7 +19,9 @@ export function ReportHeader() {
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           {match.match_date && <span>{formatDate(match.match_date)}</span>}
           {mode === "sample" ? (
-            <span>Sample match, tagged by hand. Shown as player #12 would see it.</span>
+            <span>
+              Sample match, tagged by hand.{me && ` Shown as player ${me.label} would see it.`}
+            </span>
           ) : match.is_simulated ? (
             <Badge tone="warning">Simulated result, not from this video</Badge>
           ) : (

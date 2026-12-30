@@ -35,7 +35,8 @@ function openLastContact() {
   return within(screen.getByRole("dialog"));
 }
 
-beforeEach(() => window.history.replaceState(null, "", "/"));
+// These tests are about the film room. Advice, which opens first, has its own in advice-view.test.tsx.
+beforeEach(() => window.history.replaceState(null, "", "/?view=film"));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

@@ -1,11 +1,13 @@
 import type { CreateEventBody, PatchEventBody } from "@/lib/contracts";
-import { replacesWinner } from "@/lib/volleyball";
+import { aiVersion, replacesWinner, restoreContact } from "@/lib/volleyball";
 import type { ReportEvent } from "../types";
 
 export type EditOp =
   | { id: string; kind: "create"; event: ReportEvent }
   | { id: string; kind: "update"; eventId: string; patch: PatchEventBody }
-  | { id: string; kind: "delete"; eventId: string };
+  | { id: string; kind: "delete"; eventId: string }
+  /** `event` as it was last seen: deleted since, or corrected and now going back to the AI's version. */
+  | { id: string; kind: "restore"; event: ReportEvent };
 
 const TEMP_PREFIX = "unsaved-";
 export const isUnsaved = (eventId: string) => eventId.startsWith(TEMP_PREFIX);
@@ -34,11 +36,6 @@ export function draftEvent(opId: string, body: CreateEventBody): ReportEvent {
   };
 }
 
-/** The AI's outcome from before the first change, kept as on the server. Null for contacts a person added. */
-function originalOf({ original, source, team, action, result, point_winner }: ReportEvent) {
-  return original || source === "user" ? original : { team, action, result, point_winner };
-}
-
 const changesOutcome = (event: ReportEvent, patch: PatchEventBody) =>
   (["team", "action", "result"] as const).some(
     (field) => patch[field] !== undefined && patch[field] !== event[field],
@@ -52,7 +49,7 @@ export function patchEvent(event: ReportEvent, patch: PatchEventBody): ReportEve
     ...(changesOutcome(event, patch) ? { point_winner: null } : null),
     ...defined,
     edited_at: new Date().toISOString(),
-    original: originalOf(event),
+    original: aiVersion(event),
   };
 }
 
@@ -63,7 +60,7 @@ export function placeEvent(events: readonly ReportEvent[], event: ReportEvent): 
   const known = events.some((other) => other.id === event.id);
   const placed = known ? events.map((other) => (other.id === event.id ? event : other)) : [...events, event];
   return placed.map((other) =>
-    replacesWinner(event, other) ? { ...other, point_winner: null, original: originalOf(other) } : other,
+    replacesWinner(event, other) ? { ...other, point_winner: null, original: aiVersion(other) } : other,
   );
 }
 
@@ -89,7 +86,56 @@ function applyOp(events: readonly ReportEvent[], op: EditOp): readonly ReportEve
     }
     case "delete":
       return events.filter((event) => event.id !== op.eventId);
+    case "restore":
+      return putBack(events, restored(events, op.event));
   }
+}
+
+function restored(events: readonly ReportEvent[], event: ReportEvent): ReportEvent[] {
+  const known = events.some((other) => other.id === event.id);
+  return restoreContact(known ? events : [...events, { ...event, deleted_at: "deleted" }], event.id);
+}
+
+/** Lays changed contacts over the list and adds the ones that were gone. */
+export function putBack(events: readonly ReportEvent[], changed: readonly ReportEvent[]): readonly ReportEvent[] {
+  const byId = new Map(changed.map((event) => [event.id, event]));
+  const missing = changed.filter((event) => !events.some((other) => other.id === event.id));
+  return [...events.map((event) => byId.get(event.id) ?? event), ...missing];
+}
+
+export type UndoStep =
+  | { kind: "delete"; event: ReportEvent }
+  | { kind: "restore"; event: ReportEvent }
+  | { kind: "update"; event: ReportEvent; patch: PatchEventBody };
+
+/**
+ * What takes a change back. One change can touch several contacts, because naming a winner takes the claim off the
+ * others in the rally. A contact that nobody had corrected before goes back to the AI's version. One that had been
+ * gets its earlier values. The changed contact comes first, so that it lets go of the point before another takes it.
+ */
+export function undoSteps(before: readonly ReportEvent[], after: readonly ReportEvent[], changedId: string): UndoStep[] {
+  const steps: UndoStep[] = [];
+  const old = new Map(before.map((event) => [event.id, event]));
+  for (const event of after) {
+    const previous = old.get(event.id);
+    old.delete(event.id);
+    if (previous === event) continue;
+    if (!previous) steps.push({ kind: "delete", event });
+    else if (!previous.original && previous.source !== "user") steps.push({ kind: "restore", event });
+    else {
+      const patch = changedFields(event, bodyOf(previous));
+      if (patch) steps.push({ kind: "update", event, patch });
+    }
+  }
+  for (const event of old.values()) steps.push({ kind: "restore", event });
+  return steps.sort((a, b) => Number(b.event.id === changedId) - Number(a.event.id === changedId));
+}
+
+/** The fields of a contact that a person can set. */
+export function bodyOf(event: ReportEvent): CreateEventBody {
+  const { set_number, rally_number, t, team, player, action, result } = event;
+  const { point_winner, zone_from, zone_to, description } = event;
+  return { set_number, rally_number, t, team, player, action, result, point_winner, zone_from, zone_to, description };
 }
 
 /** Only the fields that differ. Null when nothing changed. */
