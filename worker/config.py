@@ -52,6 +52,8 @@ class AnalysisSettings:
     thinking: str = "high"
     parallel: int = 3
     max_cost_usd: float | None = None
+    listen: bool = False
+    """Tells the tagger how to use the sound. An experiment, so jobs cannot turn it on."""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> AnalysisSettings:

@@ -67,6 +67,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--thinking", choices=THINKING_LEVELS, default=AnalysisSettings.thinking)
     parser.add_argument("--fps", type=float, default=AnalysisSettings.fps, help="frames per second (0.1-24)")
     parser.add_argument("--high-resolution", action="store_true", help="4 times the tokens per frame")
+    parser.add_argument("--listen", action="store_true", help="tell the model how to use the sound")
     parser.add_argument("--parallel", type=int, default=AnalysisSettings.parallel, choices=range(1, 9))
     parser.add_argument("--json", type=Path, help="also write the full result to this file")
     options = parser.parse_args(argv)
@@ -143,6 +144,7 @@ def main(argv: Sequence[str] | None = None, base_url: str | None = None) -> int:
         high_resolution=options.high_resolution,
         thinking=options.thinking,
         parallel=options.parallel,
+        listen=options.listen,
     )
     hints = Hints(
         team_a=TeamHint(name=options.team_a, jersey_color=options.team_a_color),

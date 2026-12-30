@@ -274,7 +274,12 @@ def identify_prompt(segment: Segment, hints: Hints) -> str:
     return "\n".join(lines)
 
 
-def tag_prompt(segment: Segment, identity: dict[str, Any]) -> str:
+LISTEN_RULE = """Use the sound as a second clue. A whistle can mark the start or end of a rally, the sound of
+a hit can help time a contact, and a spoken score can support the point winner. Sounds may come from another
+court, so never log a contact or a point from sound alone: you must also see the play."""
+
+
+def tag_prompt(segment: Segment, identity: dict[str, Any], listen: bool = False) -> str:
     known = {
         "team_a": identity["team_a"],
         "team_b": identity["team_b"],
@@ -288,6 +293,7 @@ def tag_prompt(segment: Segment, identity: dict[str, Any]) -> str:
             "The teams, as identified from the whole match. The starting side is only where they began and"
             " may have changed:",
             data_block(known),
+            *([LISTEN_RULE] if listen else []),
         ]
     )
 

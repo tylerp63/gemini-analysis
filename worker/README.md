@@ -27,6 +27,9 @@ GEMINI_API_KEY=... python -m worker.eval "https://www.youtube.com/watch?v=VIDEO_
 It prints every rally, the score of each set, tokens and cost. `--thinking`, `--fps` and `--high-resolution`
 change quality and cost. Behind an HTTPS proxy that adds the key, set `GEMINI_API_KEY` to any placeholder.
 
+To compare models on one clip, run `python -m worker.experiment run`, have a person mark the same clip, then run
+`python -m worker.experiment score`. The top of `experiment.py` explains both.
+
 A low cap can end a run early or force shorter answers: one tagging request reserves up to about $1.20 while it
 runs, and gives back what it did not use.
 

@@ -155,7 +155,7 @@ def tag_segment(
         rallies = model.generate(
             stage="tag",
             system=TAG_SYSTEM,
-            prompt=tag_prompt(segment, identity.for_prompt()),
+            prompt=tag_prompt(segment, identity.for_prompt(), settings.listen),
             schema=TAG_SCHEMA,
             thinking=settings.thinking,
             media=media,

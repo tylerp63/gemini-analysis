@@ -26,6 +26,8 @@ class Rate:
 
 RATES: dict[str, Rate] = {
     "gemini-4-neon": Rate(input=3.00, cached_input=0.15, output=15.00),
+    # The standard rate from 2027-01-01. Until then Google charges half, so earlier runs are over-reported.
+    "gemini-3.8-flash": Rate(input=1.50, cached_input=0.15, output=7.50),
 }
 
 FRAME_TOKENS = 70
