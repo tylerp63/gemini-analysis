@@ -46,7 +46,8 @@ class Media:
     """A video Gemini can read: a YouTube link or an uploaded file."""
 
     uri: str
-    mime_type: str | None = None
+    mime_type: str = "video/mp4"
+    """Google refuses static processing without one, for YouTube links too."""
     is_youtube: bool = False
 
 

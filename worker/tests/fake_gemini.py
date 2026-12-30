@@ -126,6 +126,11 @@ class FakeGemini:
                     request = camel(json.loads(body))
                     with outer._lock:
                         outer.requests.append(request)
+                    parts = [part for content in request["contents"] for part in content["parts"]]
+                    if any("mediaProcessing" in p and not p["fileData"].get("mimeType") for p in parts):
+                        message = "mime_type must be set when media_processing is specified."
+                        self._send(*api_error(400, "INVALID_ARGUMENT", message))
+                        return
                     self._send(*outer.answer(request))
 
             def do_GET(self) -> None:

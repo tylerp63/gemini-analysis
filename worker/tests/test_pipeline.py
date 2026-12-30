@@ -55,7 +55,7 @@ def test_the_request_follows_the_documented_shape():
         run(fake)
     request = next(r for r in fake.requests if stage_of(r) == "tag")
     video, text = request["contents"][0]["parts"]
-    assert video["fileData"] == {"fileUri": VIDEO.uri}
+    assert video["fileData"] == {"fileUri": VIDEO.uri, "mimeType": "video/mp4"}
     assert set(video["videoMetadata"]) == {"startOffset", "endOffset", "fps"}
     assert video["mediaProcessing"] == "STATIC"
     assert "text" in text
