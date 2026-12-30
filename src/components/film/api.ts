@@ -6,6 +6,7 @@ import type {
   CreateShareResponse,
   EventDeleteResponse,
   EventMutationResponse,
+  EventRestoreResponse,
   HighlightResponse,
   MatchResponse,
   MatchStatusResponse,
@@ -30,6 +31,8 @@ export const api = {
     request<EventMutationResponse>("PATCH", `${matchPath(id)}/events/${encodeURIComponent(eventId)}`, body),
   deleteEvent: (id: string, eventId: string) =>
     request<EventDeleteResponse>("DELETE", `${matchPath(id)}/events/${encodeURIComponent(eventId)}`),
+  restoreEvent: (id: string, eventId: string) =>
+    request<EventRestoreResponse>("POST", `${matchPath(id)}/events/${encodeURIComponent(eventId)}/restore`, {}),
   createHighlight: (id: string, body: CreateHighlightBody) =>
     request<HighlightResponse>("POST", `${matchPath(id)}/highlights`, body),
   highlightDownload: (highlightId: string) =>

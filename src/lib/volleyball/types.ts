@@ -180,6 +180,31 @@ export interface SetSummary {
   winner: TeamId | null;
 }
 
+/** What the advice looks at. Digs include free balls. The order breaks ties. */
+export const SKILLS = ["serve", "receive", "attack", "dig", "block", "set", "fault"] as const;
+export type Skill = (typeof SKILLS)[number];
+
+export interface SkillCounts {
+  /** Contacts of this skill, without uncertain ones that nobody checked. */
+  attempts: number;
+  /** How many of them went wrong. */
+  trouble: number;
+  /** Uncertain contacts that are not in the two counts above. */
+  left_out: number;
+}
+
+/** What the next report needs to say whether a player's focus improved. */
+export interface PlayerFocusLine {
+  team: TeamId;
+  /** From `playerKey`. */
+  key: string;
+  /** Whether there were enough plays for advice. */
+  enough: boolean;
+  /** The skill that cost the most, or null when nothing stood out. */
+  focus: Skill | null;
+  skills: Partial<Record<Skill, SkillCounts>>;
+}
+
 export interface MatchStats {
   /** Version of the calculation rules. See STATS_ENGINE_VERSION. */
   engine_version: number;
@@ -188,6 +213,7 @@ export interface MatchStats {
   teams: Record<TeamId, TeamStatSummary>;
   players: PlayerStatLine[];
   rallies: RallySummary[];
+  focus: PlayerFocusLine[];
   coverage: {
     event_count: number;
     rally_count: number;

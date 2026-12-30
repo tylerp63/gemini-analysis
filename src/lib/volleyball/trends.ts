@@ -1,4 +1,5 @@
-import { emptyPlayerCounts, playerKey, playerRatios } from "./stats";
+import { playerKey } from "./identity";
+import { emptyPlayerCounts, playerRatios } from "./stats";
 import type { MatchStats, PlayerCounts, TeamId } from "./types";
 
 /** A finished match with the owner's team and player chosen. `matches` rows satisfy this. */

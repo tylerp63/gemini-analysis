@@ -12,8 +12,22 @@ type Outcome = Pick<VolleyballEvent, "team" | "action" | "result" | "point_winne
 export type CorrectedEvent = VolleyballEvent & {
   source?: "ai" | "user";
   /** The AI's version from before the first edit. */
-  original?: Outcome | null;
+  original?: AiVersion | null;
 };
+
+/** What the AI said. Pages that only need the outcome may leave the other fields out. */
+export type AiVersion = Outcome & Partial<Omit<VolleyballEvent, "id" | "edited_at" | "deleted_at">>;
+
+const AI_FIELDS = [
+  "set_number", "rally_number", "seq", "t", "team", "player", "action", "result", "point_winner", "zone_from", "zone_to",
+  "description", "confidence",
+] as const satisfies readonly (keyof AiVersion)[];
+
+/** The AI's version of a contact, kept from before the first edit. Null for contacts a person added. */
+export function aiVersion(event: CorrectedEvent): AiVersion | null {
+  if (event.original || event.source === "user") return event.original ?? null;
+  return Object.fromEntries(AI_FIELDS.map((field) => [field, event[field]])) as unknown as AiVersion;
+}
 
 /**
  * True when a person said who won the point. No column records that, so it follows from the AI's version: the
@@ -68,4 +82,45 @@ export function isOverruled(event: CorrectedEvent, rally: readonly CorrectedEven
       endsRally(other) &&
       outcomeIsOwners(other),
   );
+}
+
+const sameRally = (a: VolleyballEvent, b: VolleyballEvent) =>
+  a.set_number === b.set_number && a.rally_number === b.rally_number;
+
+/** The owner changed nothing here. Naming a winner elsewhere in the rally took this contact's claim. */
+function lostOnlyItsClaim(event: CorrectedEvent): boolean {
+  const { original } = event;
+  return (
+    Boolean(original?.point_winner) &&
+    event.point_winner === null &&
+    AI_FIELDS.every((field) => field === "point_winner" || !(field in original!) || original![field] === event[field])
+  );
+}
+
+/**
+ * Undoes the corrections of one contact. A deleted contact comes back as it was. An edited one goes back to the AI's
+ * version, unchecked, and so do contacts that lost their claim to the point because of it, unless the owner still
+ * names a winner in their rally. Returns only what changes. `events` must include the contact, deleted or not.
+ */
+export function restoreContact<E extends CorrectedEvent>(events: readonly E[], id: string): E[] {
+  const event = events.find((other) => other.id === id);
+  if (!event) return [];
+  const others = events.filter((other) => other.id !== id && !other.deleted_at);
+  const named = (rally: VolleyballEvent, among: readonly CorrectedEvent[]) =>
+    among.some((other) => sameRally(other, rally) && other.point_winner !== null && winnerIsOwners(other));
+
+  if (event.deleted_at) {
+    const back: E = { ...event, deleted_at: null };
+    // The owner named another winner while it was gone.
+    return [back.point_winner && !winnerIsOwners(back) && named(back, others) ? { ...back, point_winner: null } : back];
+  }
+  if (!event.original) return [];
+
+  const back: E = { ...event, ...event.original, edited_at: null, original: null };
+  const freed = others
+    .filter((other) => (sameRally(other, event) || sameRally(other, back)) && lostOnlyItsClaim(other))
+    .filter((other) => !named(other, others))
+    .map((other): E => ({ ...other, point_winner: other.original!.point_winner, edited_at: null, original: null }));
+  if (back.point_winner && named(back, others)) return [{ ...back, point_winner: null }, ...freed];
+  return [back, ...freed];
 }

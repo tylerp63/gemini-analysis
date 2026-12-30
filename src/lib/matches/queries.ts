@@ -18,16 +18,24 @@ import {
 } from "@/lib/contracts";
 import { workerMode } from "@/lib/env";
 import { presignPlayback } from "@/lib/r2";
+import { logError } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   aggregateTrends,
+  byDate,
   computeMatchStats,
+  type FocusEntry,
+  focusHistory,
+  type FocusMatch,
+  focusOf,
   isOverruled,
+  type LastFocus,
   type SeasonTrends,
   type SetSummary,
+  STATS_ENGINE_VERSION,
   type TrendMatch,
 } from "@/lib/volleyball";
-import { fetchEvents, readAllRows } from "./events";
+import { fetchEvents, readAllRows, recomputeStats } from "./events";
 import { toJobView } from "./jobs";
 
 /**
@@ -132,6 +140,8 @@ export interface MatchReport {
   share_links: ShareLinkUserRow[];
   /** Null when there is nothing to play, for example after the file was deleted. */
   video: MatchVideo | null;
+  /** The focus of the most recent earlier match that had one. */
+  last_focus: LastFocus | null;
 }
 
 export function videoAvailable(match: MatchRow, now = Date.now()): boolean {
@@ -173,8 +183,9 @@ export async function getMatchReport(userId: string, matchId: string): Promise<M
   if (error) throw error;
   if (!match) return null;
 
-  const [events, jobs, highlights, links] = await Promise.all([
+  const [events, lastFocus, jobs, highlights, links] = await Promise.all([
     match.status === "ready" ? fetchEvents(matchId) : [],
+    match.status === "ready" ? getLastFocus(match) : null,
     db
       .from("jobs")
       .select(JOB_USER_COLUMNS)
@@ -207,7 +218,63 @@ export async function getMatchReport(userId: string, matchId: string): Promise<M
     highlights: highlights.data ?? [],
     share_links: links.data ?? [],
     video: matchVideo(match),
+    last_focus: lastFocus,
   };
+}
+
+type StoredFocus = Omit<FocusMatch, "focus"> & { focus: FocusMatch["focus"]; engine: number | null };
+const FOCUS_COLUMNS = "id,title,match_date,created_at,is_simulated,my_team,my_player";
+const STORED_FOCUS = "focus:stats->focus,engine:stats->engine_version";
+
+/** Reports saved before the advice existed, or under older rules, are counted again and saved once. */
+async function upToDate(match: StoredFocus): Promise<FocusMatch> {
+  if (match.engine === STATS_ENGINE_VERSION) return match;
+  return { ...match, focus: (await recomputeStats(match.id)).focus };
+}
+
+/**
+ * The focus to follow up on in this report. Looks back a few matches at a time, because the last one may have had
+ * too few plays. A problem here leaves the follow-up out and never the report.
+ */
+async function getLastFocus(match: MatchRow): Promise<LastFocus | null> {
+  try {
+    const db = createAdminClient();
+    const all = await readAllRows<Omit<FocusMatch, "focus">>((id, size) =>
+      db
+        .from("matches")
+        .select(FOCUS_COLUMNS)
+        .eq("user_id", match.user_id)
+        .eq("status", "ready")
+        .eq("is_simulated", match.is_simulated)
+        .not("my_team", "is", null)
+        .not("my_player", "is", null)
+        .gt("id", id)
+        .order("id")
+        .limit(size)
+        .overrideTypes<Omit<FocusMatch, "focus">[], { merge: false }>(),
+    );
+    const here: FocusMatch = { ...match, focus: null };
+    const earlier = all.filter((other) => byDate({ ...other, focus: null }, here) < 0);
+    earlier.sort((a, b) => byDate({ ...b, focus: null }, { ...a, focus: null }));
+    for (let from = 0; from < earlier.length; from += 5) {
+      const ids = earlier.slice(from, from + 5).map((other) => other.id);
+      const { data, error } = await db
+        .from("matches")
+        .select(`${FOCUS_COLUMNS},${STORED_FOCUS}`)
+        .in("id", ids)
+        .overrideTypes<StoredFocus[], { merge: false }>();
+      if (error) throw error;
+      for (const id of ids) {
+        const row = data.find((other) => other.id === id);
+        const focus = row ? focusOf(await upToDate(row)) : null;
+        if (focus) return focus;
+      }
+    }
+    return null;
+  } catch (error) {
+    logError("report.last_focus", error, { match_id: match.id });
+    return null;
+  }
 }
 
 /**
@@ -233,7 +300,7 @@ export interface SharedReport {
 }
 export type SharedEvent = Omit<
   MatchEventRow,
-  "match_id" | "source" | "original" | "created_at" | "deleted_at"
+  "match_id" | "source" | "original" | "created_at" | "deleted_at" | "edited_at"
 >;
 
 export function hashShareToken(token: string): string {
@@ -284,9 +351,10 @@ export async function getSharedReport(token: string): Promise<SharedReport | nul
       team_b: match.team_b,
       tactical_summary: match.tactical_summary,
     },
-    // The page does not learn what a person changed, so claims that a correction overruled are left out here.
+    // The page does not learn what a person changed, so claims that a correction overruled are left out here. It does not
+    // say which contacts were checked either: the owner checks mostly their own plays, which would give their number away.
     events: events.map((event) => {
-      const { match_id: _m, source: _s, original: _o, created_at: _c, deleted_at: _d, ...shared } = event;
+      const { match_id: _m, source: _s, original: _o, created_at: _c, deleted_at: _d, edited_at: _e, ...shared } = event;
       return isOverruled(event, events) ? { ...shared, point_winner: null } : shared;
     }),
     stats: computeMatchStats(events),
@@ -295,17 +363,17 @@ export async function getSharedReport(token: string): Promise<SharedReport | nul
 }
 
 /**
- * The user's own line across all finished matches. Matches without a chosen player are in `skipped`. Simulated
- * matches count only where every match is simulated, which is local work and tests.
+ * The user's own line across all finished matches, and the focus of each. Matches without a chosen player are in
+ * `skipped`. Simulated matches count only where every match is simulated, which is local work and tests.
  */
-export async function getTrends(userId: string): Promise<SeasonTrends> {
-  type Row = Omit<TrendMatch, "stats"> & { players: MatchStats["players"] | null };
+export async function getTrends(userId: string): Promise<SeasonTrends & { focus: FocusEntry[] }> {
+  type Row = StoredFocus & { players: MatchStats["players"] | null };
   const shown = workerMode() === "mock" ? [true, false] : [false];
   const rows = await readAllRows<Row>((id, size) =>
     createAdminClient()
       .from("matches")
       // Only the player lines: a full report is far larger and trends do not read the rest.
-      .select("id,title,match_date,created_at,my_team,my_player,players:stats->players")
+      .select(`${FOCUS_COLUMNS},players:stats->players,${STORED_FOCUS}`)
       .eq("user_id", userId)
       .eq("status", "ready")
       .in("is_simulated", shown)
@@ -314,10 +382,14 @@ export async function getTrends(userId: string): Promise<SeasonTrends> {
       .limit(size)
       .overrideTypes<Row[], { merge: false }>(),
   );
-  return aggregateTrends(
-    rows.map(({ players, ...match }) => ({
+  const matches: FocusMatch[] = [];
+  // One at a time: only reports from before the advice need work, and only once.
+  for (const row of rows) matches.push(await upToDate(row));
+  const trends = aggregateTrends(
+    rows.map(({ players, ...match }): TrendMatch => ({
       ...match,
       stats: players ? ({ players } as MatchStats) : null,
     })),
   );
+  return { ...trends, focus: focusHistory(matches) };
 }

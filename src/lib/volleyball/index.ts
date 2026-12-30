@@ -3,4 +3,8 @@ export * from "./format";
 export * from "./stats";
 export * from "./corrections";
 export * from "./trends";
+export * from "./advice";
+export * from "./follow-up";
+export * from "./limits";
 export * from "./sample-match";
+export * from "./sample-set";

@@ -6,6 +6,7 @@ import {
   type EventAction,
   type EventDeleteResponse,
   type EventMutationResponse,
+  type EventRestoreResponse,
   type EventResult,
   type MatchEventRow,
   type MatchRow,
@@ -17,9 +18,11 @@ import {
 import { ApiError } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  aiVersion,
   computeMatchStats,
   formatTimestamp,
   replacesWinner,
+  restoreContact,
   RESULTS_BY_ACTION,
 } from "@/lib/volleyball";
 
@@ -110,16 +113,7 @@ function assertInWindow(match: MatchRow, t: number): void {
   }
 }
 
-/** The AI's version of a contact, kept from before the first edit. Null for contacts a person added. */
-function originalOf(event: MatchEventRow): WorkerEvent | null {
-  if (event.original || event.source !== "ai") return event.original;
-  const { set_number, rally_number, seq, t, team, player, action, result } = event;
-  const { point_winner, zone_from, zone_to, description, confidence } = event;
-  return {
-    ...{ set_number, rally_number, seq, t, team, player, action, result },
-    ...{ point_winner, zone_from, zone_to, description, confidence },
-  };
-}
+const originalVersion = (event: MatchEventRow) => aiVersion(event) as WorkerEvent | null;
 
 async function requireEvent(matchId: string, eventId: string): Promise<MatchEventRow> {
   const { data, error } = await createAdminClient()
@@ -157,7 +151,7 @@ async function clearOtherWinners(event: MatchEventRow): Promise<void> {
       .update({
         point_winner: null,
         edited_at: new Date().toISOString(),
-        original: originalOf(other),
+        original: originalVersion(other),
       })
       .eq("id", other.id);
     if (update.error) throw update.error;
@@ -207,7 +201,7 @@ export async function updateEvent(
   const patch: Partial<MatchEventRow> = {
     ...body,
     edited_at: new Date().toISOString(),
-    original: originalOf(current),
+    original: originalVersion(current),
   };
   const outcomeChanged = changed("team") || changed("action") || changed("result");
   if (body.point_winner === undefined && outcomeChanged) patch.point_winner = null;
@@ -237,4 +231,31 @@ export async function removeEvent(match: MatchRow, eventId: string): Promise<Eve
   if (error) throw error;
   if (data.length === 0) throw new ApiError("NOT_FOUND");
   return { id: eventId, stats: await recomputeStats(match.id) };
+}
+
+/** Undoes a deletion, or the corrections of one contact. The rules are in `restoreContact`. Doing it twice is fine. */
+export async function restoreEvent(match: MatchRow, eventId: string): Promise<EventRestoreResponse> {
+  assertEditable(match);
+  const db = createAdminClient();
+  const target = await db
+    .from("match_events")
+    .select("*")
+    .eq("id", eventId)
+    .eq("match_id", match.id)
+    .maybeSingle();
+  if (target.error) throw target.error;
+  if (!target.data) throw new ApiError("NOT_FOUND");
+
+  // The contact may have been moved to another rally, so look at all of them.
+  const others = (await fetchEvents(match.id)).filter((event) => event.id !== eventId);
+  const changed = restoreContact([...others, target.data], eventId);
+  for (const event of changed) {
+    const { id, match_id: _m, created_at: _c, source: _s, ...fields } = event;
+    const { error } = await db.from("match_events").update(fields).eq("id", id).eq("match_id", match.id);
+    if (error) throw error;
+  }
+  return {
+    events: changed.length > 0 ? changed : [target.data],
+    stats: await recomputeStats(match.id),
+  };
 }

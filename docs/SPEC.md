@@ -173,6 +173,7 @@ deleted. A user can have 5 unfinished uploads. Schemas live in
 | `DELETE /api/matches/:id` | Delete rows and R2 objects |
 | `GET /api/matches/:id/video` | `{url}` short-lived presigned GET; owner only |
 | `POST /api/matches/:id/events`, `PATCH`/`DELETE /api/matches/:id/events/:eventId` | Corrections; recompute and return stats |
+| `POST /api/matches/:id/events/:eventId/restore` | Undo a correction or a deletion; see Player advice |
 | `GET /api/matches/:id/export` | CSV. Prefix cells starting with `= + - @` to stop formula injection |
 | `POST /api/matches/:id/highlights`, `GET /api/highlights/:id/download` | Clips. Max 40 clips, 10 minutes total |
 | `POST /api/matches/:id/share`, `DELETE /api/share/:id` | The full link is returned once |
@@ -263,6 +264,115 @@ Constraints from Google's docs: YouTube videos must be public, that feature is i
 per file and 20 GB per project, so delete files after use; video is about 100 tokens/second at default
 resolution. Neon list price: $3 per million input tokens, $15 per million output including thinking.
 
+## Player advice
+
+The promise: **know what to work on after every match.** For the owner's own player, the report says what cost the
+most, what worked and what to practice next. Every claim opens the plays behind it.
+
+### Rules
+
+- Code finds the patterns, counts and writes the sentences (`src/lib/volleyball/advice*.ts`, `drills.ts`,
+  `follow-up.ts`). No AI model is involved, so the text stays correct after a correction and costs nothing.
+  AI wording was considered and left out: it adds cost and a way to be wrong, and says nothing the counts do not.
+- Advice is worked out from the contacts each time and is never stored as text. Reports made before this feature get
+  it without a new analysis.
+- Text never says that a contact caused a loss unless the rally ended on it. Otherwise it says that the contact
+  "came up in" the rally and that play went on.
+- No claims about technique, effort, body or health. No accuracy claims. Drills are ordinary ball drills that use only
+  what the counts show.
+- With too little evidence, the report says so and names what is missing.
+
+### What counts
+
+Each contact belongs to one skill. "Trouble" and "good" follow from the result alone:
+
+| Skill | Trouble | Good |
+| --- | --- | --- |
+| Serving | error | ace, or a serve the other team passed badly (0, 1 or error) |
+| Receiving | error, 0 or 1 pass | 2 or 3 pass |
+| Attacking | error or blocked | kill |
+| Defense (digs and free balls) | error | dig kept in play |
+| Blocking | error | stuff block or block touch |
+| Setting | error | assist |
+| Faults | any | none |
+
+Setting and faults are included so that "what cost you most" is never a smaller problem than one we left out.
+
+**What cost you most** looks only at rallies the player's team lost. Rallies without a known winner count for neither
+side. For each skill:
+
+- *Points* is the number of lost rallies with at least one trouble contact. Two in one rally are one point.
+- *Evidence* adds 1 for each of those rallies, or 0.5 if every trouble contact in it is uncertain (confidence below
+  0.6 and not checked). A pattern needs evidence of 3.
+- *Rank* is the evidence, halved for a rally that did not end on the contact. A missed serve is a lost point by
+  itself; a weak pass is only part of one. Ties go to more points, then more points that ended on the contact, then
+  the larger share of attempts, then the order of the table.
+- If another skill came up in as many points or more, the text says so.
+- If nothing has enough evidence, but a skill would with its uncertain plays confirmed, the report asks the player to
+  check those plays and gives no focus yet.
+
+**What worked** uses the same evidence and rank on good contacts in rallies the team won. It also needs a minimum
+share of good contacts, so that a skill that mostly failed is not praised: serving 25%, receiving 50%, attacking 30%,
+defense 50%, blocking 50%, setting 25%. A different skill from the one above is preferred.
+
+**Focus** is the skill that cost the most, with one drill. Attacking has two drills, for shots that missed and shots
+that were blocked. With no such pattern, the focus is to keep building on what worked, and it is labeled that way.
+
+**Zones** are named when at least 3 of the contacts, and more than half of them, share one zone. Receiving, attacking,
+blocking and defense use where the contact was made. Serves use where the ball went, only for good serves, because
+where a missed serve was meant to go is not known.
+
+### Minimum samples
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Tagged plays before any advice | 8 | About one set for a regular player. Below that, one play changes everything |
+| Evidence for a pattern | 3 rallies | Once is chance and twice is coincidence. Three is the fewest that can be called a pattern, and few enough to happen in one match |
+| Attempts in each match to compare them | 8 | With fewer, one play moves the share by more than 12 points |
+| Change that counts as better or worse | 10 points and one standard error | Smaller changes are normal from match to match |
+
+These are product choices, not measured thresholds. Review them when real matches have been checked by hand.
+
+### Quick check
+
+The report lists the plays behind the advice, uncertain ones first. "That was me" marks a play as checked. "Not me"
+clears its player. "Fix" opens the edit form. Each change goes through the normal correction routes, so stats and advice
+follow at once.
+
+Undo: `POST /api/matches/:id/events/:eventId/restore`. A deleted contact comes back as it was. An edited AI
+contact goes back to the AI's version and counts as unchecked again. If naming a winner on it had cleared other contacts'
+claims to the point, those return too, unless the owner still names a winner in that rally. A contact edited before is
+returned to how it was before the latest change by the notification's Undo. "Undo" beside a checked play always goes back
+to the AI's version. An undone deletion works only from its notification.
+
+### Follow-up
+
+The last focus is the one from the most recent earlier match (by match date, then by when it was added) that had one.
+The next report compares the share of trouble contacts for that skill: every attempt, in won and lost rallies, because
+this is about the player and not the result. Uncertain, unchecked contacts are left out. The answer is better, about the
+same, worse, or not enough to tell. Simulated and real matches are never compared.
+
+Nothing new is stored in the database. `matches.stats` holds one short line per player (`stats.focus`: skill, attempts and trouble
+counts), written with the other stats. Reports saved by an older engine version are counted again the first time they are
+needed. Deleting a match removes it from the history.
+
+### Where it appears
+
+- Owner: "Advice" is the first section and opens by default. Without a chosen player it asks for the team and number.
+- Sample: the same, for #12, with an invented earlier match. Changes stay in the tab.
+- Shared pages: no advice, no question about the player, and no sign of who the owner is. Shared contacts do not say
+  which ones the owner checked, because the quick check would make that a trail to the owner's number.
+- Trends: the focus of each match and how the one before it went.
+
+| State | What the player sees |
+| --- | --- |
+| No player chosen | A form for team and number |
+| Number not in the report | That, with the numbers that were found, and the form |
+| Fewer than 8 plays | How many there are and how many are needed |
+| Part of a match (no team has won two sets) | A note on what the advice covers |
+| Simulated | A warning that it is sample data and not advice about them |
+| Deleted video | The plays as a list to read |
+
 ## Retention and privacy
 
 - Uploaded video is deleted 90 days after analysis. Reports stay until the user deletes them. Show the date.
@@ -282,7 +392,7 @@ resolution. Neon list price: $3 per million input tokens, $15 per million output
 
 ## Screens
 
-Marketing: `/`, `/pricing`, `/sample` (full interactive report, no login), `/terms`, `/privacy`,
+Marketing: `/`, `/pricing`, `/sample` (full interactive report with advice, no login), `/terms`, `/privacy`,
 `/acceptable-use`. Auth: `/login`, `/signup`, `/welcome` (age and terms after a Google sign-in), `/not-eligible`,
 `/auth/confirm` (a button, so that mail scanners cannot use up a link), `/auth/callback`. App: `/matches`, `/matches/new`,
 `/matches/[id]` (report and film room), `/trends`, `/settings` (profile, billing, data, delete account).

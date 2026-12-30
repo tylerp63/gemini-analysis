@@ -11,7 +11,7 @@ import type {
 import { appUrl } from "@/lib/env.public";
 import { logError } from "@/lib/http";
 import { copyObject, putObject } from "@/lib/r2";
-import { SAMPLE_VIDEO_URL, sampleEvents, sampleMatch } from "@/lib/volleyball";
+import { SAMPLE_VIDEO_URL, sampleEvents, sampleMatch, sampleSet, sampleSetEvents } from "@/lib/volleyball";
 import { signedHeaders } from "./signature";
 
 /**
@@ -32,23 +32,31 @@ async function send(url: string, secret: string, callback: WorkerCallback): Prom
   if (!response.ok) throw new Error(`The callback route answered ${response.status}.`);
 }
 
-/** The sample's contacts, moved to the start of the chosen window. */
+/** Two plays the simulated AI is unsure about, so that checking them can be tried. */
+const UNSURE = new Set(["sample-35", "sample-39"]);
+
+/**
+ * The sample's contacts, moved to the start of the chosen window. The stored clip shows only the first rallies, so an
+ * upload gets those. A YouTube match gets the whole set, which is enough for advice.
+ */
 export function mockAnalysisResult(
   window: AnalysisDispatch["window"],
   playbackKey: string | null,
 ): AnalysisResult {
+  const [sample, events] = playbackKey ? [sampleMatch, sampleEvents] : [sampleSet, sampleSetEvents];
   return {
-    ...sampleMatch,
+    ...sample,
     title: "Simulated analysis",
     tactical_summary: {
-      ...sampleMatch.tactical_summary,
+      ...sample.tactical_summary,
       match_notes: "Simulated result. This is sample data, not an analysis of your video.",
     },
     duration_seconds: null,
     playback_key: playbackKey,
-    events: sampleEvents
-      .map(({ id: _id, edited_at: _e, deleted_at: _d, ...event }) => ({
+    events: events
+      .map(({ id, edited_at: _e, deleted_at: _d, ...event }) => ({
         ...event,
+        confidence: UNSURE.has(id) ? 0.45 : event.confidence,
         t: event.t + window.start,
       }))
       .filter((event) => event.t <= window.end),

@@ -390,6 +390,11 @@ export interface EventMutationResponse {
   event: MatchEventRow;
   stats: MatchStats;
 }
+/** Every contact that changed: the restored one first, then others that got their point back. */
+export interface EventRestoreResponse {
+  events: MatchEventRow[];
+  stats: MatchStats;
+}
 export interface EventDeleteResponse {
   id: string;
   stats: MatchStats;

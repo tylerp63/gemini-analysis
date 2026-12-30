@@ -1,5 +1,7 @@
+import { focusLines } from "./advice";
 import { endsRally, isOverruled, SCORING_RESULTS } from "./corrections";
 import { otherTeam } from "./format";
+import { needsReview, playerKey } from "./identity";
 import {
   COURT_ZONES,
   TEAM_IDS,
@@ -17,16 +19,10 @@ import {
   type ZoneCounts,
 } from "./types";
 
+export { LOW_CONFIDENCE, needsReview, playerKey } from "./identity";
+
 /** Raise this when a rule below changes, so stored stats can be told apart and recomputed. */
-export const STATS_ENGINE_VERSION = 2;
-
-/** Contacts below this confidence are flagged for review. */
-export const LOW_CONFIDENCE = 0.6;
-
-/** A contact the AI was unsure about that nobody has checked yet. */
-export function needsReview(event: Pick<VolleyballEvent, "confidence" | "edited_at">): boolean {
-  return event.confidence !== null && event.confidence < LOW_CONFIDENCE && !event.edited_at;
-}
+export const STATS_ENGINE_VERSION = 3;
 
 const PASS_POINTS: Partial<Record<EventResult, number>> = {
   pass_3: 3,
@@ -35,8 +31,6 @@ const PASS_POINTS: Partial<Record<EventResult, number>> = {
   pass_0: 0,
   error: 0,
 };
-
-const UNNAMED_PLAYERS = new Set(["", "unknown", "n/a", "na", "team", "null", "none"]);
 
 const round = (value: number, places: number) => {
   const factor = 10 ** places;
@@ -107,17 +101,6 @@ function groupRallies<E extends VolleyballEvent>(events: readonly E[]): Rally<E>
         a.events[0]!.t - b.events[0]!.t ||
         a.rally_number - b.rally_number,
     );
-}
-
-/**
- * Player identity inside a team. The same athlete can be tagged "#12", "#12 OH" or "12", so the jersey
- * number is the identity when there is one. Returns null when nobody is named.
- */
-export function playerKey(player: string | null | undefined): string | null {
-  const text = (player ?? "").trim();
-  if (UNNAMED_PLAYERS.has(text.toLowerCase())) return null;
-  const jersey = /^(?:#|no\.?\s*)?(\d{1,3})(?!\d)/i.exec(text) ?? /#\s*(\d{1,3})(?!\d)/.exec(text);
-  return jersey ? `#${Number(jersey[1])}` : text.toLowerCase();
 }
 
 const emptyZones = (): ZoneCounts => ({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 });
@@ -471,6 +454,7 @@ export function computeMatchStats(input: readonly VolleyballEvent[]): MatchStats
     teams,
     players: lines,
     rallies: summaries,
+    focus: focusLines(events, summaries),
     coverage: {
       event_count: events.length,
       rally_count: rallies.length,
