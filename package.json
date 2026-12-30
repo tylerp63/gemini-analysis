@@ -8,13 +8,15 @@
     "build:film": "esbuild src/client.js --bundle --format=iife --platform=browser --target=es2020 --outfile=frontend/app.js --minify",
     "build:landing": "esbuild src/landing.js --bundle --format=iife --platform=browser --target=es2020 --outfile=frontend/landing.js --minify",
     "start": "node server.js",
-    "test": "node --test tests/plays.test.js"
+    "test": "node --test tests/*.test.js",
+    "stripe:setup": "node scripts/stripe-setup.js"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
     "express": "^4.21.2",
     "firebase-admin": "^13.2.0",
-    "multer": "^1.4.5-lts.2"
+    "multer": "^1.4.5-lts.2",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "0.0.2",

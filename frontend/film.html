@@ -54,6 +54,7 @@
     <button id="btn-csv" type="button">Export play-by-play <small>CSV</small></button>
     <button id="btn-json" type="button">Export everything <small>JSON</small></button>
     <hr />
+    <button id="btn-plan" type="button" hidden>Your plan <small id="plan-state"></small></button>
     <button id="btn-key" type="button">Gemini API key <small id="key-state"></small></button>
     <button id="btn-delete" class="danger" type="button" hidden>Delete this match</button>
     <button id="btn-signin-menu" type="button">Sign in with Google</button>
@@ -281,6 +282,19 @@
         <div class="field"><label for="key-input">Your key</label><input id="key-input" class="input" type="password" autocomplete="off" spellcheck="false" /><span class="hint">Needs a paid-tier Gemini project. The key stays in this browser tab and is sent only when you analyze a match.</span></div>
       </div>
       <div class="sheet-foot"><button id="btn-key-clear" class="btn danger quiet" type="button">Remove key</button><button class="btn primary" type="submit">Save key</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-plan" class="sheet narrow" aria-labelledby="plan-title">
+    <form id="form-plan" novalidate>
+      <div class="sheet-head"><h2 id="plan-title">Your plan</h2><button class="btn small icon-only quiet" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="sheet-body">
+        <p id="plan-now"></p>
+        <fieldset class="plan-pick"><legend class="sr-only">Plan</legend><div id="plan-options"></div></fieldset>
+        <p class="hint">Every plan has every feature. You pay on a page run by Stripe, and can cancel any time. <a href="/pricing" target="_blank" rel="noopener">See pricing</a></p>
+        <p id="plan-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="sheet-foot"><button id="btn-portal" class="btn quiet" type="button">Card, receipts, cancel</button><button id="btn-plan-go" class="btn primary" type="submit"></button></div>
     </form>
   </dialog>
 

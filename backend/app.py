@@ -436,6 +436,14 @@ async def serve_index() -> FileResponse:
     return FileResponse(index_path)
 
 
+@app.get("/pricing")
+async def pricing():
+    page = FRONTEND_DIR / "pricing.html"
+    if not page.exists():
+        raise HTTPException(status_code=404, detail="Frontend pricing.html not found")
+    return FileResponse(page)
+
+
 @app.get("/film")
 async def film_room():
     film_path = FRONTEND_DIR / "film.html"

@@ -24,11 +24,13 @@
       </a>
       <nav aria-label="Main">
         <a href="#numbers">Stats to film</a>
-        <a href="#correct">Corrections</a>
         <a href="#how">How it works</a>
+        <a href="/pricing">Pricing</a>
         <a href="#questions">Questions</a>
       </nav>
-      <a class="btn" href="/film">Open film room</a>
+      <a class="nav-link narrow" href="/pricing">Pricing</a>
+      <a class="nav-link wide" href="/film">Film room</a>
+      <a class="btn primary" href="/film?analyze">Start free</a>
     </div>
   </header>
 
@@ -36,15 +38,15 @@
     <section class="hero wrap" id="start">
       <div class="hero-copy">
         <h1>Volleyball film and stats in one place</h1>
-        <p class="lede">Paste a match link. Get every contact tagged and a full box score for both teams, with each number linked to its plays.</p>
+        <p class="lede">Give it your match video. Get every contact tagged and a full box score for both teams, with each number linked to its plays.</p>
         <form novalidate class="link-form" action="/film" method="get">
           <label class="sr-only" for="hero-url">YouTube match link</label>
           <input class="input" id="hero-url" aria-describedby="hero-error" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
           <button class="btn primary" type="submit">Analyze a match</button>
         </form>
         <p class="link-error" id="hero-error" role="alert" hidden></p>
-        <p class="alt">Have a file instead? <a href="/film?upload=1">Upload the video</a>.</p>
-        <p class="needs">Analyzing takes a Google sign-in and a Gemini API key (<a href="#questions">what you need</a>). The <a href="/film">sample match</a> needs neither.</p>
+        <p class="alt">Your first match is free, no card needed. <a href="/film?upload=1">Upload a file</a> instead.</p>
+        <p class="needs">Just looking? <a href="/film">Open the sample match</a>, no sign-in.</p>
       </div>
 
       <div class="product" aria-label="Setpoint Film running on the sample match">
@@ -140,27 +142,61 @@
       </div>
     </section>
 
-    <section class="wrap questions" id="questions">
-      <h2>Before you start</h2>
-      <div class="qa">
-        <details open><summary>What do I need?</summary><p>A Google account to sign in, and a match video. New matches also need a paid-tier Gemini API key. If this site does not already have one set up, you can enter your own, and it is kept only for your browser session.</p></details>
-        <details><summary>Which videos work best?</summary><p>One where you can see the whole court and read the jersey numbers. If a number is not readable, the contact is still tagged to the team and you can add the player yourself.</p></details>
-        <details><summary>Does it cover both teams?</summary><p>Yes. Your team and your opponent get the same box score, shot map and list of strengths.</p></details>
-        <details><summary>Where are my matches kept?</summary><p>The tagged contacts, stats and notes are saved to your own library under your Google account, and you can delete them at any time. YouTube matches keep playing from YouTube. An uploaded video is only held for a while, so keep your original file.</p></details>
-        <details><summary>Can I try it without signing in?</summary><p>Yes. The sample match is open to anyone, with every view working. Signing in is only needed to analyze a match or save a change.</p></details>
+    <section class="wrap pricing" id="pricing">
+      <div class="section-head">
+        <h2>Pay by how many matches you analyze</h2>
+        <p>Every plan has every feature, for both teams in the match. Change or cancel whenever you like.</p>
+      </div>
+      <div class="plans">
+        <article class="plan" data-plan="free">
+          <h3>Free</h3>
+          <p class="for">See what it makes of your own film.</p>
+          <p class="price num"><b>$0</b></p>
+          <p class="amount"><b>1 match</b> to try, no card needed</p>
+          <a class="btn" href="/film?analyze">Start free</a>
+        </article>
+        <article class="plan main" data-plan="team">
+          <h3>Team</h3>
+          <p class="for">For one team, through the season.</p>
+          <p class="price num"><b>$49</b> a month</p>
+          <p class="amount"><b>10 matches</b> a month, $4.90 each</p>
+          <a class="btn primary" href="/film?plan=team">Choose Team</a>
+        </article>
+        <article class="plan" data-plan="club">
+          <h3>Club</h3>
+          <p class="for">For a coach or director with several teams.</p>
+          <p class="price num"><b>$179</b> a month</p>
+          <p class="amount"><b>40 matches</b> a month, $4.48 each</p>
+          <a class="btn" href="/film?plan=club">Choose Club</a>
+        </article>
+      </div>
+      <p class="plans-note"><a href="/pricing">How matches are counted, and other billing questions</a></p>
+    </section>
+
+    <section class="band" id="questions">
+      <div class="wrap questions">
+        <h2>Before you start</h2>
+        <div class="qa">
+          <details open><summary>What do I need?</summary><p>A Google account to sign in, and a match video: a public YouTube link, or an MP4, MOV or WebM file up to 512 MB.</p></details>
+          <details><summary>Which videos work best?</summary><p>One where you can see the whole court and read the jersey numbers. If a number is not readable, the contact is still tagged to the team and you can add the player yourself.</p></details>
+          <details><summary>Does it cover both teams?</summary><p>Yes. Your team and your opponent get the same box score, shot map and list of strengths.</p></details>
+          <details><summary>Will it get everything right?</summary><p>No. It can miss a contact or misread a number, most often when the camera is far away. That is why every stat opens its film and every tag can be changed.</p></details>
+          <details><summary>Where are my matches kept?</summary><p>The tagged contacts, stats and notes are saved to your own library under your Google account, and you can delete them at any time. YouTube matches keep playing from YouTube. An uploaded video is only held for a while, so keep your original file.</p></details>
+          <details><summary>Can I try it without signing in?</summary><p>Yes. The sample match is open to anyone, with every view working. Signing in is only needed to analyze a match or save a change.</p></details>
+        </div>
       </div>
     </section>
 
     <section class="close">
       <div class="wrap">
-        <h2>Start with your last match</h2>
+        <h2>Try it on your last match</h2>
         <form novalidate class="link-form" action="/film" method="get">
           <label class="sr-only" for="close-url">YouTube match link</label>
           <input class="input" id="close-url" aria-describedby="close-error" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
           <button class="btn primary" type="submit">Analyze a match</button>
         </form>
         <p class="link-error" id="close-error" role="alert" hidden></p>
-        <p class="alt"><a href="/film?upload=1">Upload the video</a> or <a href="/film">open the sample match</a>. Analyzing takes a Google sign-in and a Gemini API key.</p>
+        <p class="alt">One match free, no card needed. <a href="/film?upload=1">Upload a file</a> instead.</p>
       </div>
     </section>
   </main>
@@ -168,7 +204,7 @@
   <footer class="foot">
     <div class="wrap">
       <span class="brand">Setpoint Film</span>
-      <nav aria-label="Footer"><a href="#numbers">Stats to film</a><a href="#how">How it works</a><a href="#questions">Questions</a><a href="/film">Film room</a></nav>
+      <nav aria-label="Footer"><a href="#how">How it works</a><a href="/pricing">Pricing</a><a href="#questions">Questions</a><a href="/film">Film room</a></nav>
     </div>
   </footer>
 

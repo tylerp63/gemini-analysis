@@ -374,3 +374,14 @@ summary:hover { color: var(--brand); }
   .input, .select, .select.small { font-size: 1rem; }
 }
 @media (max-width: 380px) { .btn.small.icon-only { width: 34px; } }
+
+/* Plans */
+.plan-pick { min-width: 0; margin: 0; padding: 0; border: 0; }
+.plan-pick label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.875rem; margin-top: 0.5rem; padding: 0.75rem 0.875rem; border: 1px solid var(--control-line); border-radius: var(--r-m); cursor: pointer; font-size: 0.875rem; color: var(--ink-2); }
+.plan-pick label:hover { background: var(--ground-2); }
+.plan-pick label:has(:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.plan-pick label:has(:focus-visible) { outline: 2.5px solid var(--brand); outline-offset: 2px; }
+.plan-pick input { width: 1.125rem; height: 1.125rem; margin: 0; outline: none; }
+.plan-pick b { display: block; font-size: 1rem; font-weight: 600; color: var(--ink); }
+.plan-pick .num { font-size: 1rem; font-weight: 600; color: var(--ink); }
+#btn-portal { margin-right: auto; margin-left: -1rem; }

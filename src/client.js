@@ -20,6 +20,7 @@ import {
 } from "firebase/firestore";
 
 import firebaseConfig from "../firebase-applet-config.json";
+import { PAID } from "./plans.js";
 import {
   enrichSessionWithStats,
   firestoreDocToSession,
@@ -94,6 +95,8 @@ const state = {
   config: { api_key_configured: false, model: "gemini-4-neon" },
   byokKey: sessionStorage.getItem(KEY_STORE) || "",
   user: null,
+  // Plan and matches left, from the server: null until signed in
+  account: null,
   unsubMatches: null,
   saved: new Map(),
   demo: getDemoSession(),
@@ -166,6 +169,7 @@ function setError(id, message) {
 
 /* ---------- API key and sign-in ---------- */
 
+const isHosted = () => Boolean(state.config.hosted);
 const hasUsableApiKey = () => Boolean(state.config.api_key_configured || state.byokKey);
 
 function renderAccess() {
@@ -182,8 +186,17 @@ function renderAccess() {
   $("menu-user").textContent = state.user ? state.user.displayName || state.user.email || "Signed in" : "";
   if (state.user) $("link-standalone").hidden = true;
 
+  $("btn-key").hidden = isHosted();
+  $("btn-plan").hidden = !isHosted();
+  $("plan-state").textContent = !state.user ? "See plans" : state.account ? `${state.account.plan_name}, ${state.account.left} left` : "";
+
   const needs = [];
-  if (!state.user) needs.push("<li>You will be asked to sign in with Google first.</li>");
+  const a = state.account;
+  if (isHosted() && !state.user) needs.push("<li>Your first match is free. You will be asked to sign in with Google.</li>");
+  else if (isHosted() && a) {
+    const left = a.plan === "free" ? (a.left ? "This is your free match." : "You have used your free match.") : `${a.left} of ${a.limit} matches left this month.`;
+    needs.push(`<li><span>${left}</span>${a.left ? "" : '<button class="btn small" type="button" id="btn-needs-plan">See plans</button>'}</li>`);
+  } else if (!state.user) needs.push("<li>You will be asked to sign in with Google first.</li>");
   if (!hasUsableApiKey()) {
     needs.push('<li>A Gemini API key is needed.<button class="btn small" type="button" id="btn-needs-key">Add key</button></li>');
   }
@@ -246,8 +259,16 @@ function listenForMatches() {
     state.unsubMatches?.();
     state.unsubMatches = null;
     state.user = user;
+    state.account = null;
     state.saved.clear();
     renderAccess();
+    if ($("dlg-plan").open) renderPlan();
+    if (user && state.billingReturn) {
+      state.billingReturn = false;
+      finishBilling();
+    } else {
+      loadAccount().catch((err) => console.error("Could not load the plan:", err.message));
+    }
 
     if (!user) {
       openSession(state.demo);
@@ -286,6 +307,123 @@ function listenForMatches() {
       }
     );
   });
+}
+
+/* ---------- Plan ---------- */
+
+const dateOf = (seconds) => new Date(seconds * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" });
+
+async function callAccount(path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method: path === "/api/account" ? "GET" : "POST",
+      headers: await buildAuthHeaders({ "Content-Type": "application/json" }),
+      body: body && JSON.stringify(body),
+    });
+  } catch (_) {
+    throw new Error("Could not reach the server. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Your plan could not be checked. Try again in a minute.");
+  return data;
+}
+
+async function loadAccount({ fromStripe = false } = {}) {
+  if (!isHosted() || !state.user) return null;
+  const { uid } = state.user;
+  const account = await callAccount(fromStripe ? "/api/billing/refresh" : "/api/account");
+  if (state.user?.uid !== uid) return null;
+  state.account = account;
+  renderAccess();
+  if ($("dlg-plan").open) renderPlan();
+  return account;
+}
+
+function planSummary() {
+  const a = state.account;
+  if (!state.user) return "Your first match is free. Pick a plan when you need more.";
+  if (!a) return "Checking your plan.";
+  if (a.on_hold) return "Your plan is paused because a payment is being disputed with the bank.";
+  if (a.payment_failed) return "Your last payment did not go through. Update your card to keep your plan.";
+  if (a.plan === "free") return a.left ? "You are on Free, with one match to try." : "You are on Free, and have used your free match.";
+  return `You are on ${a.plan_name}, with ${a.left} of ${a.limit} matches left. ${a.cancels ? "It ends" : "It renews"} on ${dateOf(a.renews_at)}.`;
+}
+
+function renderPlan() {
+  const current = state.account?.plan;
+  const picked = document.querySelector('input[name="plan"]:checked')?.value;
+  $("plan-now").textContent = planSummary();
+  const go = $("btn-plan-go");
+  const plan = PAID.find((p) => p.id === picked);
+  go.disabled = !state.config.billing_ready || picked === current;
+  go.textContent = !state.config.billing_ready
+    ? "Not open yet"
+    : picked === current
+      ? "Your current plan"
+      : !state.user
+        ? "Sign in and continue"
+        : current && current !== "free"
+          ? `Change to ${plan.name}`
+          : "Continue to payment";
+  $("btn-portal").hidden = !state.account?.can_manage;
+}
+
+function openPlan({ plan = "", message = "" } = {}) {
+  const current = state.account?.plan;
+  const pick = PAID.some((p) => p.id === plan) ? plan : current === "team" ? "club" : current === "club" ? "club" : "team";
+  $("plan-options").innerHTML = PAID.map(
+    (p) =>
+      `<label><input type="radio" name="plan" value="${p.id}"${p.id === pick ? " checked" : ""} /><span><b>${p.name}</b>${p.matches} matches a month</span><span class="num">$${p.price} a month</span></label>`
+  ).join("");
+  setError("plan-error", message);
+  renderPlan();
+  if (!$("dlg-plan").open) $("dlg-plan").showModal();
+}
+
+async function goToStripe(button, path, body) {
+  setError("plan-error", "");
+  try {
+    await withBusy(button, "Opening Stripe", async () => {
+      state.user = await ensureSignedIn();
+      const { url } = await callAccount(path, body);
+      window.location.assign(url);
+    });
+  } catch (err) {
+    setError("plan-error", err.message);
+  }
+  renderPlan();
+}
+
+function bindPlan() {
+  $("btn-plan").addEventListener("click", () => {
+    $("menu-more").hidePopover();
+    openPlan();
+  });
+  $("plan-options").addEventListener("change", renderPlan);
+  $("form-plan").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const plan = document.querySelector('input[name="plan"]:checked').value;
+    goToStripe($("btn-plan-go"), "/api/billing/choose", { plan });
+  });
+  $("btn-portal").addEventListener("click", () => goToStripe($("btn-portal"), "/api/billing/portal"));
+  $("needs").addEventListener("click", (e) => {
+    if (e.target.id !== "btn-needs-plan") return;
+    $("dlg-ingest").close();
+    openPlan();
+  });
+}
+
+// Back from Stripe: ask it directly, because its message to our server may still be on the way.
+async function finishBilling() {
+  try {
+    const a = await loadAccount({ fromStripe: true });
+    if (a && a.plan !== "free") {
+      notify(`You are on the ${a.plan_name} plan.`, { detail: `${a.left} of ${a.limit} matches left this month.`, kind: "ok", clearAfter: 8000 });
+    }
+  } catch (_) {
+    notify("Your plan could not be checked.", { detail: "If you just paid, reload in a minute.", kind: "error" });
+  }
 }
 
 /* ---------- Film ---------- */
@@ -1123,6 +1261,8 @@ function stageText(stage = "") {
 }
 function jobErrorText(raw = "") {
   if (/timed? ?out|deadline/i.test(raw)) return "It took too long. Try again with a shorter clip.";
+  if (isHosted() && /quota|429|exhausted|rate limit|api.?key|401|unauthenticated/i.test(raw)) return "The service is over capacity right now. Try again later.";
+  if (isHosted() && /403|permission/i.test(raw)) return "The video could not be opened. Check that it is public and plays normally.";
   if (/quota|429|exhausted|rate limit/i.test(raw)) return "The Gemini key has reached its limit. Wait a while, or use another key.";
   if (/api.?key|401|403|permission|unauthenticated/i.test(raw)) return "Google refused the Gemini key or the video. Check the key is on a paid tier and the video is public.";
   if (/private|unavailable|not found|404|unsupported|processing failed/i.test(raw)) return "The video could not be opened. Check that it is public and plays normally.";
@@ -1137,6 +1277,7 @@ function pollJob(jobId) {
     clearInterval(state.jobPollTimer);
     state.jobPollTimer = null;
     $("btn-run").disabled = false;
+    loadAccount().catch(() => {});
   };
   state.jobPollTimer = setInterval(async () => {
     try {
@@ -1154,7 +1295,7 @@ function pollJob(jobId) {
       } else if (job.status === "failed") {
         finish();
         console.error("Analysis failed:", job.error);
-        notify("The match could not be analyzed.", { detail: jobErrorText(job.error || ""), kind: "error" });
+        notify("The match could not be analyzed.", { detail: `${jobErrorText(job.error || "")}${isHosted() ? " It did not use up a match." : ""}`, kind: "error" });
       } else {
         notify("Analyzing your match.", { detail: stageText(job.stage), time: formatClock(job.elapsed_seconds || 0) });
       }
@@ -1182,6 +1323,11 @@ async function submitAnalysis() {
   const typed = $("in-url").value.trim();
   const url = typed && !/^https?:/i.test(typed) ? `https://${typed}` : typed;
   $("in-url").removeAttribute("aria-invalid");
+  if (isHosted() && state.account && !state.account.left) {
+    $("dlg-ingest").close();
+    openPlan();
+    throw new Error("No matches left on this plan.");
+  }
   if (source === "youtube" && !isYouTubeUrl(url)) {
     $("in-url").setAttribute("aria-invalid", "true");
     $("in-url").focus();
@@ -1233,7 +1379,12 @@ async function submitAnalysis() {
     throw new Error("Could not reach the server. Check your connection and try again.");
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 402) {
+    $("dlg-ingest").close();
+    openPlan({ message: data.detail });
+  }
   if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The analysis could not be started. Try again.");
+  loadAccount().catch(() => {});
   return data.job_id;
 }
 
@@ -1717,6 +1868,7 @@ async function start() {
   bindContacts();
   bindAnalysis();
   bindChrome();
+  bindPlan();
   renderAccess();
   openSession(state.demo);
   const wanted = window.location.hash.slice(1);
@@ -1724,8 +1876,9 @@ async function start() {
 
   // Arriving from the front page with a link or a wish to upload.
   const params = new URLSearchParams(window.location.search);
-  if (params.has("analyze") || params.has("upload")) {
-    openIngest({ url: params.get("analyze") || "", source: params.has("upload") ? "upload" : "youtube" });
+  const starting = params.has("analyze") || params.has("upload");
+  if (starting) openIngest({ url: params.get("analyze") || "", source: params.has("upload") ? "upload" : "youtube" });
+  if (starting || params.has("plan") || params.has("billing")) {
     history.replaceState(null, "", window.location.pathname + window.location.hash);
   }
 
@@ -1736,6 +1889,8 @@ async function start() {
     // Without the config the page still works on the sample; the key prompt covers the rest.
   }
   renderAccess();
+  state.billingReturn = params.get("billing") === "done";
+  if (isHosted() && params.has("plan")) openPlan({ plan: params.get("plan") });
   listenForMatches();
 }
 

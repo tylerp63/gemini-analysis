@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pricing | Setpoint Film</title>
+  <meta name="description" content="One match free. Then $49 a month for 10 matches, or $179 for 40. Every plan has every feature." />
+  <meta property="og:title" content="Setpoint Film" />
+  <meta property="og:description" content="Volleyball film and stats in one place. Every contact tagged, every number linked to its plays." />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" type="image/svg+xml" href="/static/mark.svg" />
+  <link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/landing.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="brand" href="/" aria-label="Setpoint Film, home">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#d2450c"/><path d="M14 13.5V22" stroke="#fff" stroke-width="2.25" stroke-linecap="round"/><path d="M6 18.5C7.6 10.4 13 6.6 18.6 8.6" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round"/><circle cx="20.6" cy="11.6" r="2.9" fill="#fff"/></svg>
+        Setpoint Film
+      </a>
+      <nav aria-label="Main">
+        <a href="/#numbers">Stats to film</a>
+        <a href="/#how">How it works</a>
+        <a href="/pricing" aria-current="page">Pricing</a>
+        <a href="/#questions">Questions</a>
+      </nav>
+      <a class="nav-link narrow" href="/pricing" aria-current="page">Pricing</a>
+      <a class="nav-link wide" href="/film">Film room</a>
+      <a class="btn primary" href="/film?analyze">Start free</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="wrap pricing top">
+      <div class="section-head">
+        <h1>One match free, then pay by the month</h1>
+        <p>Every plan has every feature. The only difference is how many matches you can analyze.</p>
+      </div>
+      <div class="plans">
+        <article class="plan" data-plan="free">
+          <h3>Free</h3>
+          <p class="for">See what it makes of your own film.</p>
+          <p class="price num"><b>$0</b></p>
+          <p class="amount"><b>1 match</b> to try, no card needed</p>
+          <a class="btn" href="/film?analyze">Start free</a>
+        </article>
+        <article class="plan main" data-plan="team">
+          <h3>Team</h3>
+          <p class="for">For one team, through the season.</p>
+          <p class="price num"><b>$49</b> a month</p>
+          <p class="amount"><b>10 matches</b> a month, $4.90 each</p>
+          <a class="btn primary" href="/film?plan=team">Choose Team</a>
+        </article>
+        <article class="plan" data-plan="club">
+          <h3>Club</h3>
+          <p class="for">For a coach or director with several teams.</p>
+          <p class="price num"><b>$179</b> a month</p>
+          <p class="amount"><b>40 matches</b> a month, $4.48 each</p>
+          <a class="btn" href="/film?plan=club">Choose Club</a>
+        </article>
+      </div>
+      <p class="plans-note">Prices in US dollars.</p>
+    </section>
+
+    <section class="band">
+      <div class="wrap included">
+        <div>
+          <h2>On every plan</h2>
+          <ul>
+            <li>Every contact tagged, for both teams</li>
+            <li>Box scores by team and by player</li>
+            <li>Every number linked to its film</li>
+            <li>Shot map, match flow and scouting notes</li>
+            <li>Corrections, with stats worked out again</li>
+            <li>CSV and JSON export</li>
+          </ul>
+        </div>
+        <div>
+          <h2>What counts as a match</h2>
+          <dl>
+            <div><dt>One video analyzed</dt><dd>Counts as one match. Analyzing it again counts again.</dd></div>
+            <div><dt>An analysis that fails</dt><dd>Does not count. You get the match back.</dd></div>
+            <div><dt>Watching, correcting, exporting</dt><dd>Never counts, as often as you like.</dd></div>
+            <div><dt>The sample match</dt><dd>Free to everyone, without signing in.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap questions">
+      <h2>Billing questions</h2>
+      <div class="qa">
+        <details open><summary>Can I cancel?</summary><p>Any time, from the plan screen in the film room. Your plan stays on until the end of the month you paid for, then you go back to Free. Your matches, stats and exports stay in your library.</p></details>
+        <details><summary>Can I change plans?</summary><p>Yes. Moving up to Club takes effect right away, and you pay only the difference for the rest of the month. Moving down to Team starts at your next renewal.</p></details>
+        <details><summary>What if I run out of matches?</summary><p>Move up to Club, or wait for your next renewal. Everything already in your library keeps working, including corrections and exports.</p></details>
+        <details><summary>Do unused matches carry over?</summary><p>No. The count starts again each month, on the day you subscribed.</p></details>
+        <details><summary>Can my assistants have their own logins?</summary><p>Not yet. Each plan is one Google sign-in, and its matches are visible to that account only.</p></details>
+        <details><summary>How do I pay?</summary><p>By card, on a payment page run by Stripe. Card details never reach Setpoint Film. Receipts and your card are in the same place as your plan.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <span class="brand">Setpoint Film</span>
+      <nav aria-label="Footer"><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a href="/#questions">Questions</a><a href="/film">Film room</a></nav>
+    </div>
+  </footer>
+</body>
+</html>

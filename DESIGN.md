@@ -198,6 +198,10 @@ Seen from above, first team on the left. Up to 30 shots are drawn one by one. Be
 
 Any number with plays behind it is a button: pressing it lists those contacts and plays them in order. At rest it has a thin underline. A zero is plain text.
 
+### Plans
+
+One bordered panel split into three columns by hairlines, not three cards. The Team column carries the orange tint and the only primary button. Plans differ by number of matches alone, so there is no feature checklist: what every plan includes is said once, below.
+
 ## Do's and Don'ts
 
 ### Do:

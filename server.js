@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const express = require("express");
 const multer = require("multer");
+const Stripe = require("stripe");
 const { GoogleGenAI } = require("@google/genai");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
@@ -17,6 +18,7 @@ const {
   parseTimestampToSeconds,
   sessionToFirestoreFields,
 } = require("./src/volleyball");
+const { createBilling, BillingError } = require("./src/billing");
 
 const GEMINI_MODEL_ID = "gemini-4-neon";
 const FRONTEND_DIR = path.join(__dirname, "frontend");
@@ -30,6 +32,14 @@ const adminApp =
     : initializeApp({ projectId: firebaseConfig.projectId });
 const adminAuth = getAuth(adminApp);
 const adminDb = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
+
+const stripeKey = (process.env.STRIPE_SECRET_KEY || "").trim();
+const billing = createBilling({
+  db: adminDb,
+  stripe: stripeKey ? new Stripe(stripeKey) : null,
+  livemode: /_live_/.test(stripeKey),
+  webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || "").trim(),
+});
 
 const ALLOWED_VIDEO_MIMES = {
   ".mp4": "video/mp4",
@@ -215,15 +225,20 @@ function canonicalizeYoutubeUrl(rawUrl) {
   return { url: `https://www.youtube.com/watch?v=${vid}`, videoId: vid };
 }
 
-function resolveApiKey(headerKey) {
-  if (headerKey && String(headerKey).trim()) {
-    return String(headerKey).trim();
-  }
+function siteApiKey() {
   for (const name of ["GEMINI_API_KEY", "GOOGLE_API_KEY"]) {
     const val = (process.env[name] || "").trim();
     if (val) return val;
   }
   return null;
+}
+
+// With a key of its own the site is a hosted product: it pays for each analysis, so
+// matches count against a plan. Without one, coaches bring a key and nothing is counted.
+const isHosted = () => siteApiKey() !== null;
+
+function resolveApiKey(headerKey) {
+  return siteApiKey() || String(headerKey || "").trim() || null;
 }
 
 function buildUserPrompt({ teamAHint, teamBHint, clipStart, clipEnd, focusNotes }) {
@@ -401,6 +416,18 @@ async function persistSessionToFirestore(session, uid, displayName) {
 
 // Express Application
 const app = express();
+
+// Stripe signs the exact bytes it sent, so this comes before JSON parsing.
+app.post("/api/billing/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
+  try {
+    res.json({ result: await billing.handleWebhook(req.body, req.headers["stripe-signature"]) });
+  } catch (err) {
+    if (!(err instanceof BillingError)) console.error("Stripe webhook failed:", err.message);
+    // Anything but a 2xx makes Stripe send the event again later.
+    res.status(err.status || 500).json({ detail: "Webhook not processed." });
+  }
+});
+
 app.use(express.json({ limit: "4mb" }));
 
 const storage = multer.diskStorage({
@@ -432,10 +459,80 @@ async function requireAuth(req, res, next) {
   }
 }
 
+function sendBillingError(res, err) {
+  if (err instanceof BillingError) return res.status(err.status).json({ detail: err.message, code: err.code });
+  console.error("Billing failed:", err.message);
+  return res.status(503).json({ detail: "Your plan could not be checked. Try again in a minute.", code: "unavailable" });
+}
+
+function siteOrigin(req) {
+  const fixed = (process.env.PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  if (fixed) return fixed;
+  const proto = String(req.headers["x-forwarded-proto"] || req.protocol).split(",")[0].trim();
+  return `${proto}://${req.get("host")}`;
+}
+
+// Turn someone away before they upload half a gigabyte, not after.
+async function requireMatchLeft(req, res, next) {
+  if (!isHosted()) return next();
+  try {
+    await billing.check(req.user.uid);
+    return next();
+  } catch (err) {
+    return sendBillingError(res, err);
+  }
+}
+
+const holdMatch = async (uid, jobId) => {
+  if (isHosted()) await billing.reserve(uid, jobId);
+};
+const settleMatch = async (uid, jobId, succeeded) => {
+  if (!isHosted()) return;
+  try {
+    await billing.settle(uid, jobId, succeeded);
+  } catch (err) {
+    console.error("Could not update a match count:", err.message);
+  }
+};
+
+app.get("/api/account", requireAuth, async (req, res) => {
+  try {
+    res.json(await billing.getAccount(req.user.uid));
+  } catch (err) {
+    sendBillingError(res, err);
+  }
+});
+
+app.post("/api/billing/refresh", requireAuth, async (req, res) => {
+  try {
+    res.json(await billing.refresh(req.user.uid));
+  } catch (err) {
+    sendBillingError(res, err);
+  }
+});
+
+app.post("/api/billing/choose", requireAuth, async (req, res) => {
+  try {
+    res.json({ url: await billing.choosePlan(req.user, req.body?.plan, siteOrigin(req)) });
+  } catch (err) {
+    sendBillingError(res, err);
+  }
+});
+
+app.post("/api/billing/portal", requireAuth, async (req, res) => {
+  try {
+    res.json({ url: await billing.openPortal(req.user.uid, siteOrigin(req)) });
+  } catch (err) {
+    sendBillingError(res, err);
+  }
+});
+
 app.get("/api/config", (_req, res) => {
   res.json({
     model: GEMINI_MODEL_ID,
-    api_key_configured: resolveApiKey(null) !== null,
+    api_key_configured: isHosted(),
+    hosted: isHosted(),
+    billing_ready: billing.ready,
     supported_thinking_levels: ["low", "medium", "high", "xhigh"],
     default_thinking_level: "high",
     supported_extensions: Object.keys(ALLOWED_VIDEO_MIMES).sort(),
@@ -460,6 +557,7 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
     team_b_hint = null,
     focus_notes = null,
   } = req.body || {};
+  const sampleFps = Math.min(isHosted() ? 2 : 5, Math.max(0.2, Number(fps) || 1));
 
   let canonical;
   try {
@@ -473,6 +571,11 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
   }
 
   const jobId = `job-${crypto.randomBytes(5).toString("hex")}`;
+  try {
+    await holdMatch(req.user.uid, jobId);
+  } catch (err) {
+    return sendBillingError(res, err);
+  }
   const job = {
     job_id: jobId,
     ownerId: req.user.uid,
@@ -487,7 +590,7 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
 
   (async () => {
     try {
-      const videoMetadata = buildVideoMetadata({ fps, clipStart: clip_start, clipEnd: clip_end });
+      const videoMetadata = buildVideoMetadata({ fps: sampleFps, clipStart: clip_start, clipEnd: clip_end });
       const videoPart = {
         fileData: { fileUri: canonical.url },
         ...(videoMetadata ? { videoMetadata } : {}),
@@ -515,7 +618,7 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
         sourceUrl: canonical.url,
         youtubeVideoId: canonical.videoId,
         thinkingLevel: thinking_level,
-        fps: Number(fps) || 1,
+        fps: sampleFps,
         clipStart: clip_start,
         clipEnd: clip_end,
         thoughtSummary,
@@ -524,12 +627,14 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
 
       job.stage = "Saving tagged contacts and dual-team stats...";
       await persistSessionToFirestore(session, req.user.uid, req.user.name || "Coach");
+      await settleMatch(req.user.uid, jobId, true);
 
       job.session_id = sessionId;
       job.status = "completed";
       job.stage = "Analysis complete!";
       job.elapsed_seconds = Math.round((Date.now() - job.started_at) / 100) / 10;
     } catch (err) {
+      await settleMatch(req.user.uid, jobId, false);
       job.status = "failed";
       job.error = err?.message || String(err);
       job.stage = "Analysis failed";
@@ -540,7 +645,7 @@ app.post("/api/analyze/youtube", requireAuth, async (req, res) => {
   return res.json(job);
 });
 
-app.post("/api/analyze/upload", requireAuth, upload.single("video"), async (req, res) => {
+app.post("/api/analyze/upload", requireAuth, requireMatchLeft, upload.single("video"), async (req, res) => {
   const apiKey = resolveApiKey(req.headers["x-gemini-api-key"]);
   if (!apiKey) {
     if (req.file?.path) fs.unlink(req.file.path, () => {});
@@ -563,7 +668,7 @@ app.post("/api/analyze/upload", requireAuth, upload.single("video"), async (req,
   const thinkingLevel = ["low", "medium", "high", "xhigh"].includes(req.body?.thinking_level)
     ? req.body.thinking_level
     : "high";
-  const fps = Math.min(5, Math.max(0.2, Number(req.body?.fps) || 1));
+  const fps = Math.min(isHosted() ? 2 : 5, Math.max(0.2, Number(req.body?.fps) || 1));
   const clipStart = req.body?.clip_start != null && req.body.clip_start !== "" ? Number(req.body.clip_start) : null;
   const clipEnd = req.body?.clip_end != null && req.body.clip_end !== "" ? Number(req.body.clip_end) : null;
 
@@ -574,6 +679,12 @@ app.post("/api/analyze/upload", requireAuth, upload.single("video"), async (req,
 
   const playbackUrl = `/uploads/${path.basename(req.file.path)}`;
   const jobId = `job-${crypto.randomBytes(5).toString("hex")}`;
+  try {
+    await holdMatch(req.user.uid, jobId);
+  } catch (err) {
+    fs.unlink(req.file.path, () => {});
+    return sendBillingError(res, err);
+  }
   const job = {
     job_id: jobId,
     ownerId: req.user.uid,
@@ -654,12 +765,14 @@ app.post("/api/analyze/upload", requireAuth, upload.single("video"), async (req,
 
       job.stage = "Saving tagged contacts and dual-team stats...";
       await persistSessionToFirestore(session, req.user.uid, req.user.name || "Coach");
+      await settleMatch(req.user.uid, jobId, true);
 
       job.session_id = sessionId;
       job.status = "completed";
       job.stage = "Analysis complete!";
       job.elapsed_seconds = Math.round((Date.now() - job.started_at) / 100) / 10;
     } catch (err) {
+      await settleMatch(req.user.uid, jobId, false);
       job.status = "failed";
       job.error = err?.message || String(err);
       job.stage = "Analysis failed";
@@ -692,6 +805,10 @@ app.use("/static", express.static(FRONTEND_DIR));
 
 app.get("/", (_req, res) => {
   res.sendFile(path.join(FRONTEND_DIR, "index.html"));
+});
+
+app.get("/pricing", (_req, res) => {
+  res.sendFile(path.join(FRONTEND_DIR, "pricing.html"));
 });
 
 app.get("/film", (_req, res) => {

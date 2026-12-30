@@ -25,6 +25,7 @@ Setpoint Film watches **YouTube volleyball matches** or **uploaded MP4/MOV/WebM 
 | Path | What it is | Source |
 | --- | --- | --- |
 | `/` | Front page | `frontend/index.html`, `frontend/css/landing.css`, `src/landing.js` |
+| `/pricing` | Plans and billing questions | `frontend/pricing.html`, `frontend/css/landing.css` |
 | `/film` | Film room | `frontend/film.html`, `frontend/css/film.css`, `src/client.js` |
 
 Both share `frontend/css/base.css` (tokens and controls), `src/volleyball.js` (stats engine) and `src/plays.js` (stat-to-film links and the court drawing). `/film?analyze=<youtube url>` and `/film?upload=1` open the new-analysis form.
@@ -40,7 +41,28 @@ npm start
 
 `npm run build` bundles `src/` into `frontend/app.js` and `frontend/landing.js`; both are committed, so rebuild after changing `src/`. Run the JavaScript tests with `npm test`.
 
-The FastAPI backend in `backend/` serves the same pages and needs `fastapi`, `uvicorn`, `google-genai`, `python-multipart`, `av` and `pillow`:
+## Plans and billing
+
+`src/plans.js` holds the plans. `src/billing.js` counts matches and talks to Stripe. Counts live in Firestore under `accounts/{uid}`, which only the server can read or write.
+
+| Variable | What it does |
+| --- | --- |
+| `GEMINI_API_KEY` | The site pays for analyses and counts them against each coach's plan. Without it, coaches enter their own key and nothing is counted. |
+| `STRIPE_SECRET_KEY` | Turns on paid plans. Without it, the free match works and paid plans show as not open yet. |
+| `STRIPE_WEBHOOK_SECRET` | Lets Stripe tell the server about renewals, failed cards and cancellations. |
+| `PUBLIC_URL` | Your `https://` address, for the return from Stripe. Optional; otherwise taken from the request. |
+
+Create the plans, customer portal and webhook in the Stripe account the key belongs to. It is safe to run again, and refuses a live key unless you add `--live`:
+
+```bash
+STRIPE_SECRET_KEY=... npm run stripe:setup -- https://your-site.example
+```
+
+To change a price or match count, edit `src/plans.js`, the two public pages (`npm test` checks that they agree), rebuild, and run the setup again. Existing subscribers stay on their old price until you move them in Stripe.
+
+## Python backend
+
+For local use only: it has no sign-in, no plans and no match limits, so do not put it on the internet with your key. The FastAPI backend in `backend/` serves the same pages and needs `fastapi`, `uvicorn`, `google-genai`, `python-multipart`, `av` and `pillow`:
 
 ```bash
 uvicorn backend.app:app --host 0.0.0.0 --port 8000

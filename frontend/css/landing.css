@@ -16,6 +16,11 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 .nav nav a, .foot nav a { text-decoration: none; color: var(--ink-2); padding: 0.5rem 0; }
 .nav nav a:hover, .foot nav a:hover { color: var(--ink); text-decoration: underline; }
 
+.nav nav a[aria-current] { color: var(--ink); font-weight: 600; }
+.nav-link { font-weight: 600; font-size: 0.9375rem; text-decoration: none; padding: 0.5rem 0; white-space: nowrap; }
+.nav-link.narrow { display: none; }
+.nav-link:hover { color: var(--brand); }
+
 /* Hero */
 .hero { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); column-gap: 4.5rem; padding-block: 3.5rem 5rem; align-items: center; }
 .lede { margin-top: 1.5rem; font-size: 1.1875rem; line-height: 1.55; color: var(--ink-2); }
@@ -82,7 +87,8 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 
 /* Sections */
 .band { background: var(--ground-2); }
-.band > .wrap, .correct, .counted, .questions { padding-block: 6.5rem; }
+.band > .wrap, .correct, .counted, .pricing, .questions { padding-block: 6.5rem; }
+.pricing.top { padding-top: 5rem; }
 
 .numbers { display: grid; grid-template-columns: minmax(0, 28rem) minmax(0, 1fr); gap: 2.5rem 4.5rem; align-items: start; }
 .numbers .section-head { grid-column: 1 / -1; }
@@ -139,6 +145,32 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 .how li::before { content: counter(step); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 1.125rem; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 650; }
 .how li p { margin-top: 0.5rem; color: var(--ink-2); }
 
+/* Plans */
+.pricing .section-head { max-width: 40rem; }
+.pricing.top h1 { max-width: 38rem; }
+.pricing.top .section-head p { margin-top: 1.5rem; }
+.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 2.75rem; border: 1px solid var(--line-strong); border-radius: var(--r-l); overflow: hidden; }
+.plan { display: grid; grid-row: span 5; grid-template-rows: subgrid; padding: 2rem; }
+.plan + .plan { border-left: 1px solid var(--line-strong); }
+.plan.main { background: var(--brand-tint); }
+.plan h3 { font-size: 1.375rem; }
+.plan .for { margin-top: 0.25rem; color: var(--ink-2); }
+.plan .price { margin-top: 1.75rem; color: var(--ink-2); }
+.plan .price b { margin-right: 0.125rem; font-size: 3.25rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; color: var(--ink); }
+.plan .amount { margin-top: 0.875rem; color: var(--ink-2); }
+.plan .amount b { font-weight: 650; color: var(--ink); }
+.plan .btn { margin-top: 1.75rem; min-height: 48px; font-size: 1rem; }
+.plans-note { margin-top: 1.25rem; font-size: 0.9375rem; color: var(--ink-2); }
+.plans-note a:hover { color: var(--brand); }
+
+.included { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 4.5rem; }
+.included h2 { font-size: 1.75rem; }
+.included ul, .included dl { margin-top: 1.5rem; }
+.included li, .included dl div { padding-block: 0.8125rem; border-top: 1px solid var(--line-strong); }
+.included dl div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.25rem 2rem; }
+.included dt { font-weight: 600; }
+.included dd { color: var(--ink-2); }
+
 .questions { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 4.5rem; }
 .qa details { border-top: 1px solid var(--line-strong); }
 .qa details:last-child { border-bottom: 1px solid var(--line-strong); }
@@ -170,20 +202,28 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
   h1 { font-size: 3rem; }
   .hero { column-gap: 2.5rem; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
   .numbers { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); column-gap: 2.5rem; }
-  .correct, .questions { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  .correct, .questions, .included { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
 }
 @media (min-width: 901px) and (max-width: 1180px) {
   .hero .link-form { flex-direction: column; }
 }
 @media (max-width: 900px) {
   .nav nav { display: none; }
-  .nav .btn { margin-left: auto; }
+  .nav-link { margin-left: auto; }
+  .nav-link.narrow + .nav-link { margin-left: auto; }
+  .nav-row { gap: 1.25rem; }
   .hero, .numbers, .close .wrap { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-block: 2.5rem 4rem; row-gap: 2.5rem; }
   .views { margin-top: -0.75rem; grid-template-columns: 1fr; gap: 0.625rem; }
   .views button { padding: 0.875rem 1rem; }
   .sample-note { margin-top: -1.25rem; }
-  .band > .wrap, .correct, .counted, .questions { padding-block: 4.5rem; }
+  .band > .wrap, .correct, .counted, .pricing, .questions { padding-block: 4.5rem; }
+  .pricing.top { padding-top: 3rem; }
+  .plans { grid-template-columns: 1fr; margin-top: 2rem; }
+  .plan { padding: 1.5rem; }
+  .plan + .plan { border-left: 0; border-top: 1px solid var(--line-strong); }
+  .plan .price { margin-top: 1rem; }
+  .plan .btn { margin-top: 1.25rem; }
   .counted { padding-top: 0; }
   .counted dl { grid-template-columns: 1fr 1fr; gap: 0 2rem; }
   .how ol { grid-template-columns: 1fr; gap: 2rem; }
@@ -196,7 +236,11 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 @media (max-width: 600px) {
   :root { --gutter: 1.25rem; }
   html { scroll-padding-top: 76px; }
-  .nav-row { height: 60px; }
+  .nav-row { height: 60px; gap: 0.875rem; }
+  .nav .brand { font-size: 1.0625rem; gap: 0.5rem; }
+  .nav .btn { padding-inline: 0.75rem; }
+  .nav-link.narrow { display: block; }
+  .nav-link.wide { display: none; }
   h1 { font-size: 2.5rem; }
   h2, .close h2 { font-size: 2rem; }
   .lede, .section-head p { font-size: 1.0625rem; }
@@ -212,7 +256,7 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
   #pane-map { padding: 0.5rem; gap: 0.25rem; }
   .correct-demo { grid-template-columns: 1fr; }
   .call, .effect { padding: 1.25rem; }
-  .counted dl { grid-template-columns: 1fr; }
+  .counted dl, .included dl div { grid-template-columns: 1fr; }
   .counted dl div { padding-block: 0.875rem 1rem; }
   .foot .wrap { flex-direction: column; align-items: flex-start; gap: 1rem; }
 }

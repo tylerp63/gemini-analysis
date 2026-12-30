@@ -25,7 +25,9 @@ Every number is tied to a moment on film. Contacts are tagged by Gemini 4 Neon; 
 ## Capabilities and Constraints
 - Contacts: serve, receive, set, attack, block, dig, freeball, fault. FIVB zones 1-6.
 - Google sign-in is needed to analyze a match or save edits; the sample match is open to anyone.
-- New analyses need a paid-tier Gemini API key, either on the server or entered for the browser session.
+- Sold as a subscription (owner's decision): Free 1 match, Team $49 a month for 10, Club $179 a month for 40. Every plan has every feature. `src/plans.js` is the one source for these numbers.
+- The site's own Gemini key pays for each analysis, and matches count against the plan. A server with no key falls back to asking each coach for theirs, and counts nothing.
+- One plan is one Google sign-in. There are no shared team accounts yet; do not imply them.
 - Saved matches live in Firestore. Firebase project and database identifiers, API routes and the export formats must not change.
 - The film room is vanilla JS bundled by esbuild from `src/client.js`; no framework.
 - Served by `server.js` (Express) and by `backend/app.py` (FastAPI).
@@ -36,14 +38,14 @@ Every number is tied to a moment on film. Contacts are tagged by Gemini 4 Neon; 
 
 ## Evidence on Hand
 - One synthetic sample match, Pacific Coast VC vs. Sierra Ridge VC: 48 seconds, 8 rallies, 33 contacts, with a rendered top-down court animation (`frontend/demo_match.mp4`). It is a demonstration and must be labelled as a sample.
-- Absent, never to be invented: customers, testimonials, accuracy figures, pricing, processing times, team logos, match photography.
+- Absent, never to be invented: customers, testimonials, accuracy figures, processing times, a "most popular" plan, team logos, match photography.
 
 ## Product Principles
 1. A number is only useful if it takes you to the play.
 2. The coach has the last word: every tag can be corrected.
 3. Use the words coaches use; keep model jargon out of the way.
 4. Show the product working rather than describing it.
-5. Say plainly what is needed (sign-in, API key, sample data) before someone hits it.
+5. Say plainly what is needed (sign-in, matches left, sample data) before someone hits it.
 
 ## Accessibility & Inclusion
 Team and outcome must never be carried by color alone. Keyboard use of the film room must work. WCAG AA contrast.
