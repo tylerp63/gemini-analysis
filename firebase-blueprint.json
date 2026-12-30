@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "MatchSession": {
+      "title": "Volleyball Match Analysis Session",
+      "description": "A volleyball match analyzed with Gemini 4 Neon containing dual-team profiles, timestamped rally contacts, and computed NCAA/FIVB statistics.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the signed-in user who owns this match analysis.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Non-PII display name of the owner.",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Match title.",
+          "maxLength": 200
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Video source category: youtube, upload, or demo.",
+          "maxLength": 16,
+          "pattern": "^(youtube|upload|demo)$"
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Playback URL or canonical YouTube URL.",
+          "maxLength": 2048
+        },
+        "youtubeVideoId": {
+          "type": "string",
+          "description": "11-character YouTube video ID, or empty string for file uploads.",
+          "maxLength": 32
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Gemini model identifier used for video annotation.",
+          "maxLength": 64
+        },
+        "thinkingLevel": {
+          "type": "string",
+          "description": "Gemini 4 Neon thinking level: low, medium, high, or xhigh.",
+          "maxLength": 16,
+          "pattern": "^(low|medium|high|xhigh)$"
+        },
+        "fpsSampled": {
+          "type": "number",
+          "description": "Video frame sampling rate in frames per second."
+        },
+        "teamAName": {
+          "type": "string",
+          "description": "Team A display name.",
+          "maxLength": 100
+        },
+        "teamACode": {
+          "type": "string",
+          "description": "Team A 2-4 uppercase code.",
+          "maxLength": 8
+        },
+        "teamAJersey": {
+          "type": "string",
+          "description": "Team A jersey color description.",
+          "maxLength": 80
+        },
+        "teamASide": {
+          "type": "string",
+          "description": "Team A initial court side.",
+          "maxLength": 24
+        },
+        "teamBName": {
+          "type": "string",
+          "description": "Team B display name.",
+          "maxLength": 100
+        },
+        "teamBCode": {
+          "type": "string",
+          "description": "Team B 2-4 uppercase code.",
+          "maxLength": 8
+        },
+        "teamBJersey": {
+          "type": "string",
+          "description": "Team B jersey color description.",
+          "maxLength": 80
+        },
+        "teamBSide": {
+          "type": "string",
+          "description": "Team B initial court side.",
+          "maxLength": 24
+        },
+        "tacticalHeadline": {
+          "type": "string",
+          "description": "Summary headline from scouting report.",
+          "maxLength": 600
+        },
+        "matchPayloadJson": {
+          "type": "string",
+          "description": "Serialized JSON object holding events, rallies, dual-team box scores, player stats, tactical summary, and reasoning summary.",
+          "maxLength": 450000
+        },
+        "eventCount": {
+          "type": "integer",
+          "description": "Total number of tagged contacts in the match."
+        },
+        "rallyCount": {
+          "type": "integer",
+          "description": "Total number of rallies in the match."
+        },
+        "scoreTeamA": {
+          "type": "integer",
+          "description": "Total points won by Team A."
+        },
+        "scoreTeamB": {
+          "type": "integer",
+          "description": "Total points won by Team B."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "title",
+        "sourceType",
+        "sourceUrl",
+        "youtubeVideoId",
+        "modelUsed",
+        "thinkingLevel",
+        "fpsSampled",
+        "teamAName",
+        "teamACode",
+        "teamAJersey",
+        "teamASide",
+        "teamBName",
+        "teamBCode",
+        "teamBJersey",
+        "teamBSide",
+        "tacticalHeadline",
+        "matchPayloadJson",
+        "eventCount",
+        "rallyCount",
+        "scoreTeamA",
+        "scoreTeamB",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/matches/{matchId}": {
+      "schema": "MatchSession",
+      "description": "Per-coach saved volleyball match film annotations and dual-team statistics."
+    }
+  }
+}

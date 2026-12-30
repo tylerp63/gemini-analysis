@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VolleyNeon — Gemini 4 Neon Volleyball Video Tagging &amp; Team Stats</title>
+  <meta
+    name="description"
+    content="Automated volleyball game film analyzer using Gemini 4 Neon. Watch YouTube matches or MP4 uploads to tag rallies, contacts, court zones, and dual-team NCAA/FIVB box score statistics."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232dd4bf' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 2.5c2.8 3.2 4.2 6.4 4.2 9.5s-1.4 6.3-4.2 9.5'/%3E%3Cpath d='M3.2 9h17.6'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/static/index.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="hsl(172, 74%, 58%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9.5"></circle>
+          <path d="M12 2.5c2.8 3.2 4.2 6.4 4.2 9.5s-1.4 6.3-4.2 9.5"></path>
+          <path d="M3.2 9h17.6"></path>
+          <path d="M4.2 15.8c4.8-1.6 10.8-1.6 15.6 0"></path>
+        </svg>
+      </div>
+      <div class="brand-title-wrap">
+        <h1 class="brand-title">VolleyNeon Film Room</h1>
+        <span class="brand-subtitle" id="model-badge-label">Gemini 4 Neon Scouting</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <select id="session-selector" class="session-select" aria-label="Select match session"></select>
+
+      <button id="btn-open-ingest" class="btn btn-primary" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14"></path>
+        </svg>
+        Analyze Game Film
+      </button>
+
+      <button id="btn-edit-teams" class="btn btn-ghost" type="button" title="Edit team names and jersey colors">
+        Edit Teams
+      </button>
+
+      <button id="btn-delete-match" class="btn btn-ghost" type="button" style="display: none; color: var(--accent-red);" title="Remove saved match">
+        Delete Match
+      </button>
+
+      <button id="btn-export-csv" class="btn btn-ghost" type="button" title="Download play-by-play CSV">
+        Export CSV
+      </button>
+
+      <button id="btn-export-json" class="btn btn-ghost" type="button" title="Download JSON scouting packet">
+        JSON
+      </button>
+
+      <button id="btn-api-key" class="btn api-status-btn" type="button" title="Configure Gemini API key">
+        <span id="api-status-dot" class="status-indicator"></span>
+        <span id="api-status-text">API Key</span>
+      </button>
+
+      <div id="auth-controls" class="auth-controls">
+        <button id="btn-google-signin" class="btn" type="button">
+          Sign in with Google
+        </button>
+        <a id="link-open-standalone" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">
+          Open in Browser to Sign In
+        </a>
+        <div id="user-chip" class="user-chip" style="display: none;">
+          <span id="user-display-name" class="user-name"></span>
+          <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- New Match Ingestion Drawer (YouTube URL or MP4 File Upload) -->
+    <section id="ingest-drawer" class="ingest-drawer" aria-label="Analyze new volleyball video">
+      <div class="ingest-header">
+        <div>
+          <h2>Analyze Volleyball Game with Gemini 4 Neon</h2>
+          <p>Paste a public YouTube match link or upload an MP4/MOV recording. Gemini 4 Neon watches the film, tags every rally contact, and builds dual-team stats.</p>
+        </div>
+        <button id="btn-close-ingest" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+
+      <div class="source-tabs" role="tablist">
+        <button id="tab-source-youtube" class="source-tab active" type="button" role="tab" aria-selected="true">
+          YouTube Video URL
+        </button>
+        <button id="tab-source-upload" class="source-tab" type="button" role="tab" aria-selected="false">
+          Upload MP4 / Video File
+        </button>
+      </div>
+
+      <form id="form-analyze">
+        <div class="ingest-grid">
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div id="pane-youtube" class="field-group">
+              <label class="field-label" for="input-youtube-url">Public YouTube Match URL</label>
+              <input
+                id="input-youtube-url"
+                class="input-text input-mono"
+                type="url"
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
+              <span style="font-size: 11.5px; color: var(--text-muted);">
+                Supports youtube.com/watch, youtu.be, and public livestream archives. Set a clip window on full-length broadcasts for faster turnarounds.
+              </span>
+            </div>
+
+            <div id="pane-upload" class="field-group" style="display: none;">
+              <label class="field-label" for="input-video-file">Game Film File (.mp4, .mov, .webm)</label>
+              <div id="upload-dropzone" class="dropzone">
+                <div id="dropzone-filename" class="dropzone-title">Drop volleyball MP4 here or click to browse</div>
+                <div class="dropzone-hint">Supports MP4, MOV, and WebM match recordings</div>
+                <input id="input-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style="display: none;" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="input-team-a-hint">Team A Hint (Optional)</label>
+                <input id="input-team-a-hint" class="input-text" type="text" placeholder="e.g. Navy jerseys, Near side" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="input-team-b-hint">Team B Hint (Optional)</label>
+                <input id="input-team-b-hint" class="input-text" type="text" placeholder="e.g. White jerseys, Far side" />
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="select-thinking-level">Gemini 4 Neon Thinking</label>
+                <select id="select-thinking-level" class="input-select">
+                  <option value="low">Low — Fastest</option>
+                  <option value="medium">Medium — Balanced</option>
+                  <option value="high" selected>High — Default</option>
+                  <option value="xhigh">Extra High — Deepest</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="select-fps">Frame Sampling Rate</label>
+                <select id="select-fps" class="input-select">
+                  <option value="1" selected>1 FPS — Standard sets</option>
+                  <option value="2">2 FPS — Fast rally clips</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="input-clip-start">Clip Start (MM:SS, optional)</label>
+                <input id="input-clip-start" class="input-text input-mono" type="text" placeholder="00:00" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="input-clip-end">Clip End (MM:SS, optional)</label>
+                <input id="input-clip-end" class="input-text input-mono" type="text" placeholder="03:00" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="input-focus-notes">Coaching Focus Notes (Optional)</label>
+              <input
+                id="input-focus-notes"
+                class="input-text"
+                type="text"
+                placeholder="e.g. Track serve-receive rotations and #12 outside hitter tendencies"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="ingest-actions">
+          <span style="font-size: 12px; color: var(--text-muted);">
+            Analyzed matches automatically save to your personal coaching library when signed in.
+          </span>
+          <button id="btn-run-analysis" class="btn btn-primary" type="submit">
+            Run Gemini 4 Neon Annotation
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Live Job Progress / Error Alert Banner -->
+    <div id="job-status-banner" class="job-banner" role="alert" aria-live="polite">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div id="job-spinner" class="spinner"></div>
+        <div>
+          <strong id="job-stage-title">Gemini 4 Neon is analyzing video...</strong>
+          <div id="job-stage-detail" style="font-size: 12px; color: var(--text-secondary);"></div>
+        </div>
+      </div>
+      <span id="job-elapsed" style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted);">0.0s</span>
+    </div>
+
+    <!-- Match Scoreboard Banner -->
+    <section class="scoreboard-strip" aria-label="Match scoreboard">
+      <div class="team-banner">
+        <div class="team-swatch team-a"></div>
+        <div class="team-meta">
+          <div class="team-code-row">
+            <span id="sb-code-a" class="team-code team-a">PCV</span>
+            <span id="sb-jersey-a" class="team-jersey">Deep Teal</span>
+          </div>
+          <div id="sb-name-a" class="team-name">Pacific Coast VC</div>
+        </div>
+      </div>
+
+      <div class="score-center">
+        <div class="score-digits">
+          <span id="sb-score-a" class="score-a">5</span>
+          <span class="score-sep">:</span>
+          <span id="sb-score-b" class="score-b">3</span>
+        </div>
+        <div class="match-meta-tag">
+          <span id="sb-rally-count">8 Rallies</span>
+          <span>•</span>
+          <span id="sb-event-count">33 Contacts</span>
+          <span>•</span>
+          <span id="sb-live-playhead-score">Playhead 0:0</span>
+        </div>
+      </div>
+
+      <div class="team-banner right">
+        <div class="team-meta">
+          <div class="team-code-row">
+            <span id="sb-jersey-b" class="team-jersey">Terracotta Red</span>
+            <span id="sb-code-b" class="team-code team-b">SRV</span>
+          </div>
+          <div id="sb-name-b" class="team-name">Sierra Ridge VC</div>
+        </div>
+        <div class="team-swatch team-b"></div>
+      </div>
+    </section>
+
+    <!-- Primary Film Room Split: Video Player + Synchronized Event Stream -->
+    <section class="film-room-grid" aria-label="Synchronized video and play-by-play tagging">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="match-title-heading" class="panel-title">Match Film</h2>
+            <span id="match-source-subtitle" class="panel-subtitle">Sample Court Film • High thinking</span>
+          </div>
+          <button id="btn-tag-playhead" class="btn btn-sm" type="button" title="Shortcut: N">
+            + Tag Contact at Playhead
+          </button>
+        </div>
+
+        <div class="video-stage-wrap">
+          <video id="html5-video" controls playsinline preload="metadata"></video>
+          <div id="yt-player-wrap" style="display: none; width: 100%; height: 100%;">
+            <div id="yt-player-host"></div>
+          </div>
+          <div class="live-play-hud">
+            <div id="hud-event-pill" class="hud-pill"></div>
+          </div>
+        </div>
+
+        <div class="timeline-bar-wrap">
+          <div class="timeline-track-header">
+            <span>Rally &amp; Contact Markers (Top: <strong id="tl-label-a">PCV</strong> • Bottom: <strong id="tl-label-b">SRV</strong>)</span>
+            <span id="tl-hover-hint">Click any dot to jump to contact</span>
+          </div>
+          <div id="timeline-track" class="timeline-track">
+            <div id="timeline-playhead" class="timeline-playhead" style="left: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="transport-toolbar">
+          <div class="transport-left">
+            <button id="btn-step-back" class="btn btn-sm btn-ghost" type="button" title="Back 3 seconds">−3s</button>
+            <button id="btn-prev-rally" class="btn btn-sm btn-ghost" type="button">Prev Rally</button>
+            <button id="btn-next-rally" class="btn btn-sm btn-ghost" type="button">Next Rally</button>
+            <button id="btn-step-fwd" class="btn btn-sm btn-ghost" type="button" title="Forward 3 seconds">+3s</button>
+            <span id="timecode-readout" class="timecode-readout">00:00 / 00:48</span>
+          </div>
+          <div class="transport-right" id="speed-controls">
+            <span style="font-size: 11.5px; color: var(--text-muted);">Speed:</span>
+            <button class="btn btn-sm btn-ghost speed-btn" data-rate="0.5" type="button">0.5×</button>
+            <button class="btn btn-sm btn-ghost speed-btn" data-rate="1" type="button">1×</button>
+            <button class="btn btn-sm btn-ghost speed-btn" data-rate="1.5" type="button">1.5×</button>
+            <button class="btn btn-sm btn-ghost speed-btn" data-rate="2" type="button">2×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Tagged Event Log</h2>
+            <span id="filtered-count-label" class="panel-subtitle">Showing all contacts</span>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer;">
+            <input id="chk-autoscroll" type="checkbox" checked />
+            Auto-follow video
+          </label>
+        </div>
+
+        <div class="filter-bar">
+          <select id="filter-team" class="filter-select" aria-label="Filter by team">
+            <option value="all">All Teams</option>
+            <option value="team_a">Team A</option>
+            <option value="team_b">Team B</option>
+          </select>
+
+          <select id="filter-action" class="filter-select" aria-label="Filter by volleyball skill">
+            <option value="all">All Skills</option>
+            <option value="serve">Serves</option>
+            <option value="receive">Receptions</option>
+            <option value="set">Sets</option>
+            <option value="attack">Attacks</option>
+            <option value="block">Blocks</option>
+            <option value="dig">Digs</option>
+          </select>
+
+          <select id="filter-outcome" class="filter-select" aria-label="Filter by outcome">
+            <option value="all">All Outcomes</option>
+            <option value="points">Terminal Points Only</option>
+            <option value="kills_aces_blocks">Earned (Kills / Aces / Blocks)</option>
+            <option value="errors">Errors Only</option>
+          </select>
+        </div>
+
+        <div id="event-feed" class="event-feed"></div>
+      </div>
+    </section>
+
+    <!-- Dual-Team Analytics & Interactive 6-Zone Court Shot Map -->
+    <section class="analytics-grid" aria-label="Dual-team comparison and court zone map">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Head-to-Head Team Comparison</h2>
+            <span class="panel-subtitle">Computed from tagged rally contacts (NCAA / FIVB scoring)</span>
+          </div>
+        </div>
+        <div id="team-comparison-bars" class="comparison-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">6-Zone Court Shot &amp; Serve Map</h2>
+            <span class="panel-subtitle">Origin → Target trajectories across Zones 1–6</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <select id="court-filter-team" class="filter-select" style="min-width: 105px;" aria-label="Court map team">
+              <option value="all">Both Teams</option>
+              <option value="team_a">Team A</option>
+              <option value="team_b">Team B</option>
+            </select>
+            <select id="court-filter-skill" class="filter-select" style="min-width: 98px;" aria-label="Court map skill">
+              <option value="attack">Attacks</option>
+              <option value="serve">Serves</option>
+              <option value="all">Attacks + Serves</option>
+            </select>
+          </div>
+        </div>
+        <div class="court-viz-body">
+          <svg id="court-svg" class="court-svg" viewBox="0 0 440 310" aria-label="Volleyball 6-zone court diagram"></svg>
+          <div class="court-legend">
+            <span><span class="legend-dot" style="background: hsl(152, 68%, 46%);"></span>Kill / Ace</span>
+            <span><span class="legend-dot" style="background: hsl(38, 92%, 56%);"></span>In Play</span>
+            <span><span class="legend-dot" style="background: hsl(4, 78%, 58%);"></span>Error / Blocked</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full Team & Player Box Score Table -->
+    <section class="panel" aria-label="Dual-team and player box scores">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Complete Match Box Score (Both Teams &amp; Players)</h2>
+          <span class="panel-subtitle">Hitting % = (K − E) / TA • Pass Rating = 0.00–3.00 scale • Sideout % = Receiving Points Won / Opp Serves</span>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="stats-table" id="boxscore-table">
+          <thead>
+            <tr>
+              <th>Team / Player</th>
+              <th title="Total Points Contributed (Kills + Aces + Stuff Blocks)">PTS</th>
+              <th title="Attack Kills">K</th>
+              <th title="Attack Errors (Out, Net, or Stuff-Blocked)">E</th>
+              <th title="Total Attack Attempts">TA</th>
+              <th title="Hitting Efficiency (K - E) / TA">HIT %</th>
+              <th title="Set Assists">AST</th>
+              <th title="Service Aces">SA</th>
+              <th title="Service Errors">SE</th>
+              <th title="Total Serves">TS</th>
+              <th title="Serve Receptions">REC</th>
+              <th title="Serve Receive Pass Rating (0.00 - 3.00)">PASS</th>
+              <th title="Defensive Digs">DIG</th>
+              <th title="Solo / Stuff Blocks">BLK</th>
+              <th title="Soft Block Touches">BT</th>
+            </tr>
+          </thead>
+          <tbody id="boxscore-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Score Progression Worm & Gemini 4 Neon Tactical Scouting Report -->
+    <section class="scouting-grid" aria-label="Score momentum and tactical scouting report">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Rally-by-Rally Score Differential &amp; Sideout Log</h2>
+            <span class="panel-subtitle">Click any rally point on the chart to jump video to rally serve</span>
+          </div>
+        </div>
+        <div class="scouting-body">
+          <svg id="momentum-svg" viewBox="0 0 560 190" style="width: 100%; height: auto; display: block;"></svg>
+          <div id="rally-pills-strip" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Gemini 4 Neon Scouting &amp; Tactical Notes</h2>
+            <span id="token-usage-label" class="panel-subtitle"></span>
+          </div>
+        </div>
+        <div class="scouting-body">
+          <p id="scouting-headline" class="scouting-headline"></p>
+          <div class="scouting-columns">
+            <div class="scouting-block">
+              <h4 id="scouting-col-a-title">Team A Strengths</h4>
+              <ul id="scouting-list-a" class="scouting-list"></ul>
+            </div>
+            <div class="scouting-block">
+              <h4 id="scouting-col-b-title">Team B Strengths</h4>
+              <ul id="scouting-list-b" class="scouting-list"></ul>
+            </div>
+          </div>
+          <div class="scouting-block">
+            <h4>Recommended Coaching Adjustments</h4>
+            <ul id="scouting-adjustments" class="scouting-list"></ul>
+          </div>
+          <details id="thought-trace-box" class="thought-box">
+            <summary>Inspect Gemini 4 Neon Reasoning Summary</summary>
+            <p id="thought-trace-text"></p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Add / Edit Tagged Event -->
+  <div id="modal-event" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-event-title">
+    <div class="modal-card">
+      <h3 id="modal-event-title">Tag Volleyball Contact</h3>
+      <form id="form-event" style="display: flex; flex-direction: column; gap: 12px;">
+        <input id="ev-id" type="hidden" />
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="ev-timestamp">Timestamp (MM:SS)</label>
+            <input id="ev-timestamp" class="input-text input-mono" type="text" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-set">Set #</label>
+            <input id="ev-set" class="input-text input-mono" type="number" min="1" value="1" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-rally">Rally #</label>
+            <input id="ev-rally" class="input-text input-mono" type="number" min="1" value="1" required />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="ev-team">Team</label>
+            <select id="ev-team" class="input-select">
+              <option value="team_a">Team A</option>
+              <option value="team_b">Team B</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-player">Player / Jersey</label>
+            <input id="ev-player" class="input-text" type="text" placeholder="e.g. #12 OH" maxlength="40" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="ev-action">Action / Skill</label>
+            <select id="ev-action" class="input-select">
+              <option value="serve">Serve</option>
+              <option value="receive">Receive (Pass)</option>
+              <option value="set">Set</option>
+              <option value="attack">Attack</option>
+              <option value="block">Block</option>
+              <option value="dig">Dig</option>
+              <option value="freeball">Freeball</option>
+              <option value="fault">Fault / Violation</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-result">Result</label>
+            <select id="ev-result" class="input-select">
+              <option value="kill">Kill</option>
+              <option value="ace">Service Ace</option>
+              <option value="assist">Set Assist</option>
+              <option value="stuff_block">Stuff Block</option>
+              <option value="block_touch">Block Touch</option>
+              <option value="dig_success">Dig Success</option>
+              <option value="pass_3">3-Point Pass (Perfect)</option>
+              <option value="pass_2">2-Point Pass (Good)</option>
+              <option value="pass_1">1-Point Pass (Out-of-System)</option>
+              <option value="pass_0">0-Point Pass (Overpass/Shank)</option>
+              <option value="in_play">In Play / Rally Continues</option>
+              <option value="blocked">Attack Stuff-Blocked</option>
+              <option value="error">Error (Net / Out / Fault)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="ev-zone-from">Origin Zone (1–6)</label>
+            <input id="ev-zone-from" class="input-text input-mono" type="number" min="1" max="6" placeholder="1-6" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-zone-to">Target Zone (1–6)</label>
+            <input id="ev-zone-to" class="input-text input-mono" type="number" min="1" max="6" placeholder="1-6" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ev-point-winner">Point Awarded To</label>
+            <select id="ev-point-winner" class="input-select">
+              <option value="">None (Rally continues)</option>
+              <option value="team_a">Team A Point</option>
+              <option value="team_b">Team B Point</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ev-description">Play-by-Play Note</label>
+          <input id="ev-description" class="input-text" type="text" placeholder="Describe the play..." maxlength="240" required />
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-delete-event" class="btn btn-ghost" type="button" style="color: var(--accent-red); display: none;">
+            Delete Tag
+          </button>
+          <div style="display: flex; gap: 8px; margin-left: auto;">
+            <button id="btn-cancel-event" class="btn btn-ghost" type="button">Cancel</button>
+            <button class="btn btn-primary" type="submit">Save &amp; Recalculate Stats</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Team Profiles -->
+  <div id="modal-teams" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-teams-title">
+    <div class="modal-card">
+      <h3 id="modal-teams-title">Edit Match &amp; Team Profiles</h3>
+      <form id="form-teams" style="display: flex; flex-direction: column; gap: 12px;">
+        <div class="field-group">
+          <label class="field-label" for="edit-match-title">Match Title</label>
+          <input id="edit-match-title" class="input-text" type="text" maxlength="200" required />
+        </div>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="edit-ta-name">Team A Name</label>
+            <input id="edit-ta-name" class="input-text" type="text" maxlength="100" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edit-ta-code">Team A Code</label>
+            <input id="edit-ta-code" class="input-text input-mono" type="text" maxlength="4" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edit-ta-jersey">Team A Jersey</label>
+            <input id="edit-ta-jersey" class="input-text" type="text" maxlength="80" required />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="edit-tb-name">Team B Name</label>
+            <input id="edit-tb-name" class="input-text" type="text" maxlength="100" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edit-tb-code">Team B Code</label>
+            <input id="edit-tb-code" class="input-text input-mono" type="text" maxlength="4" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edit-tb-jersey">Team B Jersey</label>
+            <input id="edit-tb-jersey" class="input-text" type="text" maxlength="80" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-cancel-teams" class="btn btn-ghost" type="button" style="margin-left: auto;">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Teams</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Gemini API Key Settings -->
+  <div id="modal-apikey" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-apikey-title">
+    <div class="modal-card">
+      <h3 id="modal-apikey-title">Gemini 4 Neon API Key</h3>
+      <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">
+        <span id="server-key-status-msg"></span>
+      </p>
+      <div class="field-group">
+        <label class="field-label" for="input-byok-key">Paid-Tier Gemini API Key (kept only in your active browser session)</label>
+        <input id="input-byok-key" class="input-text input-mono" type="password" placeholder="AIza..." autocomplete="off" />
+        <span style="font-size: 11.5px; color: var(--text-muted);">
+          Used exclusively over HTTPS when running Gemini 4 Neon video annotations on YouTube links or MP4 uploads.
+        </span>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-clear-apikey" class="btn btn-ghost" type="button">Clear Key</button>
+        <div style="display: flex; gap: 8px;">
+          <button id="btn-close-apikey" class="btn btn-ghost" type="button">Close</button>
+          <button id="btn-save-apikey" class="btn btn-primary" type="button">Save Key</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
