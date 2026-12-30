@@ -1,6 +1,6 @@
-# VolleyNeon — Gemini 4 Neon Volleyball Game Analyzer & Stats Workstation
+# Setpoint Film
 
-VolleyNeon watches **YouTube volleyball matches** or **uploaded MP4/MOV/WebM recordings** using **Gemini 4 Neon (`gemini-4-neon`)**, automatically tags every rally contact chronologically, and computes NCAA/FIVB box-score statistics for both teams and individual players.
+Setpoint Film watches **YouTube volleyball matches** or **uploaded MP4/MOV/WebM recordings** using **Gemini 4 Neon (`gemini-4-neon`)**, automatically tags every rally contact chronologically, and computes NCAA/FIVB box-score statistics for both teams and individual players.
 
 ## Key Capabilities
 
@@ -15,17 +15,35 @@ VolleyNeon watches **YouTube volleyball matches** or **uploaded MP4/MOV/WebM rec
   - **Attacking**: Kills (`K`), Attack Errors (`E`, including stuff-blocked swings), Total Attempts (`TA`), Hitting Efficiency `(K - E) / TA`, Kill %.
   - **Serving & Passing**: Aces (`SA`), Service Errors (`SE`), Serve In-Play %, Serve Receptions (`0–3` scale), and **Pass Rating (`0.00–3.00`)**.
   - **Setting, Blocking & Defense**: Assists (`AST`), Solo/Stuff Blocks (`BLK`), Soft Block Touches (`BT`), Digs (`DIG`).
-  - **Match Flow**: Sideout %, First-Ball Sideout count, Break-Point %, Earned Points vs. Unforced Errors, Rally-by-Rally Score Differential Worm, and an interactive **6-Zone SVG Court Shot & Serve Map**.
+  - **Match Flow**: Sideout %, First-Ball Sideout count, Break-Point %, Earned Points vs. Unforced Errors, Rally-by-Rally Score Differential Worm, and an interactive **6-Zone SVG Court Shot & Serve Map** that groups busy matches into routes, with player and set filters.
 - **Interactive Coaching Editor & Exports**:
-  - Click any event row, timeline marker, rally node, or court shot arrow to jump the video straight to that contact.
-  - Add, edit, or delete tags (`+ Tag Contact at Playhead` or press `N`) with instant server-side stats recalculation, and export to **CSV** or **JSON**.
+  - Click any contact, timeline marker, rally or court shot to jump the video straight to it. Click any number in the box score to list the contacts behind it and play them back to back.
+  - Add, edit, or delete tags (`Tag a contact` or press `N`) with instant stats recalculation, and export to **CSV** or **JSON**.
+
+## Pages
+
+| Path | What it is | Source |
+| --- | --- | --- |
+| `/` | Front page | `frontend/index.html`, `frontend/css/landing.css`, `src/landing.js` |
+| `/film` | Film room | `frontend/film.html`, `frontend/css/film.css`, `src/client.js` |
+
+Both share `frontend/css/base.css` (tokens and controls), `src/volleyball.js` (stats engine) and `src/plays.js` (stat-to-film links and the court drawing). `/film?analyze=<youtube url>` and `/film?upload=1` open the new-analysis form.
 
 ## Quick Start
 
 ```bash
-pip install -r requirements.txt
+npm install
+npm run build
 export GEMINI_API_KEY="your-paid-tier-gemini-api-key"
+npm start
+```
+
+`npm run build` bundles `src/` into `frontend/app.js` and `frontend/landing.js`; both are committed, so rebuild after changing `src/`. Run the JavaScript tests with `npm test`.
+
+The FastAPI backend in `backend/` serves the same pages and needs `fastapi`, `uvicorn`, `google-genai`, `python-multipart`, `av`, `numpy` and `pillow`:
+
+```bash
 uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-> **Note**: Per Google AI Studio specifications, `gemini-4-neon` requires a paid-tier Gemini API project. A built-in playable 8-rally tactical court film (`Pacific Coast VC vs. Sierra Ridge VC`) is preloaded so you can explore the film room immediately.
+> **Note**: Per Google AI Studio specifications, `gemini-4-neon` requires a paid-tier Gemini API project. A built-in playable 8-rally tactical court film (`Pacific Coast VC vs. Sierra Ridge VC`) is preloaded so you can explore the film room without signing in.

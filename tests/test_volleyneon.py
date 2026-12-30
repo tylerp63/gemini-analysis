@@ -216,7 +216,11 @@ def test_fastapi_endpoints_and_live_recalculation():
         # Test homepage & generated demo MP4
         idx_res = client.get("/")
         assert idx_res.status_code == 200
-        assert "VolleyNeon Film Room" in idx_res.text
+        assert "Setpoint Film" in idx_res.text
+
+        film_res = client.get("/film")
+        assert film_res.status_code == 200
+        assert "Film room | Setpoint Film" in film_res.text
 
         vid_res = client.get("/static/demo_match.mp4")
         assert vid_res.status_code == 200

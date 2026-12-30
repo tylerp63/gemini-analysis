@@ -1,11 +1,14 @@
 {
-  "name": "volleyneon",
+  "name": "setpoint-film",
   "version": "1.0.0",
   "private": true,
-  "description": "VolleyNeon — Gemini 4 Neon Volleyball Video Tagging & Dual-Team Statistics",
+  "description": "Setpoint Film: volleyball video tagging and two-team statistics",
   "scripts": {
-    "build": "esbuild src/client.js --bundle --format=iife --platform=browser --target=es2020 --outfile=frontend/app.js --minify",
-    "start": "node server.js"
+    "build": "npm run build:film && npm run build:landing",
+    "build:film": "esbuild src/client.js --bundle --format=iife --platform=browser --target=es2020 --outfile=frontend/app.js --minify",
+    "build:landing": "esbuild src/landing.js --bundle --format=iife --platform=browser --target=es2020 --outfile=frontend/landing.js --minify",
+    "start": "node server.js",
+    "test": "node --test tests/plays.test.js"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

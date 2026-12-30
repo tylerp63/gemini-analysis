@@ -8,3 +8,6 @@ __pycache__/
 venv/
 .pytest_cache/
 .DS_Store
+.impeccable/*
+!.impeccable/surfaces/
+!.impeccable/design.json

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Film room | Setpoint Film</title>
+  <meta name="description" content="Watch a volleyball match with every contact tagged, and jump from any stat to the plays behind it." />
+  <meta name="theme-color" content="#0f1a30" />
+  <link rel="icon" type="image/svg+xml" href="/static/mark.svg" />
+  <link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/film.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="2.5"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 6v12M18.5 6.5v11L10 12z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 6v12M5.5 6.5v11L14 12z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M11 7 6 12l5 5M18 7l-5 5 5 5"/></symbol>
+    <symbol id="i-fwd" viewBox="0 0 24 24"><path d="m13 7 5 5-5 5M6 7l5 5-5 5"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M5 19l.9-3.9L16 5l3 3L8.9 18.1zM13.8 7.2l3 3"/></symbol>
+    <symbol id="i-scores" viewBox="0 0 24 24"><path d="M3 12h10" stroke-width="3.5"/><path d="M21.5 12 12 7v10z" fill="currentColor"/></symbol>
+    <symbol id="i-stays" viewBox="0 0 24 24"><path d="M3 12h9"/><circle cx="17" cy="12" r="4"/></symbol>
+    <symbol id="i-error" viewBox="0 0 24 24"><path d="M3 12h9" stroke-dasharray="3.5 4"/><path d="m14.5 8.5 7 7m0-7-7 7"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Setpoint Film, home">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><use href="/static/mark.svg#m"/></svg>
+      <span>Setpoint Film</span>
+    </a>
+    <label class="match">
+      <span class="sr-only">Match</span>
+      <select id="match-select" class="select"></select>
+    </label>
+    <div class="topbar-actions">
+      <a id="link-standalone" class="btn quiet" href="#" target="_blank" rel="noopener noreferrer" hidden>Open in a new tab to sign in</a>
+      <button id="btn-signin" class="btn quiet" type="button">Sign in with Google</button>
+      <button id="btn-ingest" class="btn primary" type="button"><span>Analyze<span class="wide"> a match</span></span></button>
+      <button id="btn-more" class="btn icon-only" type="button" popovertarget="menu-more" aria-label="Match and account options"><svg class="icon"><use href="#i-more"/></svg></button>
+    </div>
+  </header>
+
+  <div id="menu-more" class="menu" popover>
+    <p id="menu-user" class="menu-user" hidden></p>
+    <button id="btn-details" type="button">Edit match and teams</button>
+    <button id="btn-csv" type="button">Export play-by-play <small>CSV</small></button>
+    <button id="btn-json" type="button">Export everything <small>JSON</small></button>
+    <hr />
+    <button id="btn-key" type="button">Gemini API key <small id="key-state"></small></button>
+    <button id="btn-delete" class="danger" type="button" hidden>Delete this match</button>
+    <button id="btn-signin-menu" type="button">Sign in with Google</button>
+    <button id="btn-signout" type="button" hidden>Sign out</button>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Film room views">
+    <button role="tab" id="tab-film" data-view="film" aria-controls="contacts">Film</button>
+    <button role="tab" id="tab-stats" data-view="stats" aria-controls="view-stats">Stats</button>
+    <button role="tab" id="tab-map" data-view="map" aria-controls="view-map">Shot map</button>
+    <button role="tab" id="tab-flow" data-view="flow" aria-controls="view-flow">Match flow</button>
+    <button role="tab" id="tab-report" data-view="report" aria-controls="view-report">Report</button>
+  </div>
+
+  <div id="notice" class="notice" role="status" hidden>
+    <span class="spinner" id="notice-spinner" aria-hidden="true"></span>
+    <p><b id="notice-title"></b> <span id="notice-detail"></span></p>
+    <span id="notice-time" class="num"></span>
+    <button id="notice-close" class="btn small icon-only quiet" type="button" aria-label="Dismiss"><svg class="icon"><use href="#i-close"/></svg></button>
+  </div>
+
+  <main id="workspace" class="workspace" data-view="film">
+    <h1 class="sr-only" id="match-title">Film room</h1>
+
+    <section class="stage" aria-label="Match film">
+      <div class="scoreline">
+        <span class="side"><i class="dot"></i><span id="name-a"></span></span>
+        <span class="score num" id="score" aria-label="Score at this point in the film"><b id="score-a">0</b><b id="score-b">0</b></span>
+        <span class="side right"><span id="name-b"></span><i class="dot team_b"></i></span>
+      </div>
+      <div class="screen" id="screen">
+        <video id="video" playsinline preload="metadata" aria-label="Match film"></video>
+        <div id="yt-wrap" class="yt" hidden><div id="yt-host"></div></div>
+        <p id="video-error" class="screen-message" hidden>This film could not be loaded. The tags and stats are still here.</p>
+      </div>
+      <div class="timeline">
+        <div class="lanes num" aria-hidden="true"><span id="lane-a"></span><span id="lane-b"></span></div>
+        <div id="track" class="track" role="slider" tabindex="0" aria-label="Film position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0">
+          <div id="marks"></div>
+          <div id="playhead" class="playhead"></div>
+        </div>
+        <div id="track-tip" class="bubble" hidden></div>
+      </div>
+      <div class="transport">
+        <div class="keys">
+          <button id="btn-prev" class="btn small icon-only quiet" type="button" title="Previous rally  [" aria-label="Previous rally"><svg class="icon"><use href="#i-prev"/></svg></button>
+          <button id="btn-back" class="btn small icon-only quiet" type="button" title="Back 3 seconds  ←" aria-label="Back 3 seconds"><svg class="icon"><use href="#i-back"/></svg></button>
+          <button id="btn-play" class="btn small icon-only" type="button" title="Play or pause  Space" aria-label="Play"><svg class="icon"><use id="play-icon" href="#i-play"/></svg></button>
+          <button id="btn-fwd" class="btn small icon-only quiet" type="button" title="Forward 3 seconds  →" aria-label="Forward 3 seconds"><svg class="icon"><use href="#i-fwd"/></svg></button>
+          <button id="btn-next" class="btn small icon-only quiet" type="button" title="Next rally  ]" aria-label="Next rally"><svg class="icon"><use href="#i-next"/></svg></button>
+        </div>
+        <span id="clock" class="clock num">00:00 / 00:00</span>
+        <p id="now" class="now"></p>
+        <select id="speed" class="select small" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+        <button id="btn-mute" class="btn small icon-only quiet" type="button" aria-label="Mute"><svg class="icon"><use id="mute-icon" href="#i-sound"/></svg></button>
+        <button id="btn-full" class="btn small icon-only quiet" type="button" aria-label="Full screen"><svg class="icon"><use href="#i-full"/></svg></button>
+      </div>
+    </section>
+
+    <section class="contacts" id="contacts" aria-label="Contacts">
+      <div id="contacts-panel" class="contacts-panel">
+        <div class="contacts-head">
+          <h2 id="contacts-title">Contacts</h2>
+          <label class="follow"><input id="follow" type="checkbox" checked /> Follow film</label>
+          <button id="btn-tag" class="btn small" type="button" title="Tag a contact at this moment  N">Tag a contact</button>
+        </div>
+        <div class="filters" id="filters">
+          <select id="f-team" class="select small" aria-label="Team"><option value="all">Both teams</option><option value="team_a"></option><option value="team_b"></option></select>
+          <select id="f-action" class="select small" aria-label="Skill"><option value="all">All skills</option><option value="serve">Serves</option><option value="receive">Passes</option><option value="set">Sets</option><option value="attack">Attacks</option><option value="block">Blocks</option><option value="dig">Digs</option></select>
+          <select id="f-outcome" class="select small" aria-label="Result"><option value="all">Any result</option><option value="points">Ended the rally</option><option value="scores">Kills, aces, blocks</option><option value="error">Errors</option></select>
+        </div>
+        <div class="reel" id="reel" hidden>
+          <p id="reel-title"></p>
+          <button id="btn-reel" class="btn small" type="button">Play all</button>
+          <button id="btn-reel-clear" class="btn small quiet" type="button">Show every contact</button>
+        </div>
+        <div id="feed" class="feed" tabindex="-1"></div>
+      </div>
+
+      <form id="editor" class="editor" hidden novalidate>
+        <div class="contacts-head">
+          <h2 id="editor-title">Tag a contact</h2>
+          <button id="btn-editor-close" class="btn small icon-only quiet" type="button" aria-label="Close without saving"><svg class="icon"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="editor-body">
+          <input type="hidden" id="ev-id" />
+          <div class="row three">
+            <div class="field"><label for="ev-time">Time</label><input id="ev-time" class="input num" type="text" inputmode="numeric" required /></div>
+            <div class="field"><label for="ev-set">Set</label><input id="ev-set" class="input num" type="number" min="1" max="9" required /></div>
+            <div class="field"><label for="ev-rally">Rally</label><input id="ev-rally" class="input num" type="number" min="1" required /></div>
+          </div>
+          <button id="btn-use-time" class="btn small" type="button">Use the film’s current time</button>
+          <div class="row">
+            <div class="field"><label for="ev-team">Team</label><select id="ev-team" class="select"><option value="team_a"></option><option value="team_b"></option></select></div>
+            <div class="field"><label for="ev-player">Player</label><input id="ev-player" class="input" type="text" list="players" maxlength="40" placeholder="#12 OH" autocomplete="off" /><datalist id="players"></datalist></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="ev-action">Skill</label><select id="ev-action" class="select"><option value="serve">Serve</option><option value="receive">Pass</option><option value="set">Set</option><option value="attack">Attack</option><option value="block">Block</option><option value="dig">Dig</option><option value="freeball">Free ball</option><option value="fault">Fault</option></select></div>
+            <div class="field"><label for="ev-result">Result</label><select id="ev-result" class="select"></select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="ev-from">From zone</label><select id="ev-from" class="select zone-select"></select></div>
+            <div class="field"><label for="ev-to">To zone</label><select id="ev-to" class="select zone-select"></select></div>
+          </div>
+          <div class="field"><label for="ev-point">Point</label><select id="ev-point" class="select"><option value="">No point, rally continues</option><option value="team_a"></option><option value="team_b"></option></select></div>
+          <div class="field"><label for="ev-note">Note</label><textarea id="ev-note" class="input" rows="2" maxlength="240" placeholder="What happened, in a few words"></textarea></div>
+          <p id="editor-hint" class="hint"></p>
+          <p id="editor-error" class="form-error" role="alert" hidden></p>
+        </div>
+        <div class="editor-foot">
+          <button id="btn-ev-delete" class="btn danger quiet" type="button" hidden>Delete contact</button>
+          <button id="btn-ev-save" class="btn primary" type="submit">Save contact</button>
+        </div>
+      </form>
+    </section>
+
+    <div class="analysis" id="analysis">
+      <section id="view-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+        <h2>Box score</h2>
+        <p class="sub">Press any number to watch the contacts behind it.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Box score table"><table id="boxscore" class="box"></table></div>
+        <h2 class="second">Team comparison</h2>
+        <div id="compare" class="compare"></div>
+      </section>
+
+      <section id="view-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+        <div class="view-head">
+          <h2>Shot map</h2>
+          <div class="view-filters">
+            <select id="map-skill" class="select small" aria-label="Skill"><option value="attack">Attacks</option><option value="serve">Serves</option><option value="all">Attacks and serves</option></select>
+            <select id="map-team" class="select small" aria-label="Team"><option value="all">Both teams</option><option value="team_a"></option><option value="team_b"></option></select>
+            <select id="map-player" class="select small" aria-label="Player"></select>
+            <select id="map-set" class="select small" aria-label="Set"></select>
+          </div>
+        </div>
+        <svg id="court" class="court" viewBox="0 0 840 420" role="group" aria-label="Court from above. Each line is a shot; press one to play it."></svg>
+        <div id="map-key" class="key"></div>
+        <div id="zones" class="zones"></div>
+      </section>
+
+      <section id="view-flow" role="tabpanel" aria-labelledby="tab-flow" hidden>
+        <h2>Match flow</h2>
+        <p class="sub">The lead after every rally. Press a point to watch that rally.</p>
+        <div id="flow-chart" class="flow"></div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Rally list"><table id="rallies" class="plain"></table></div>
+      </section>
+
+      <section id="view-report" role="tabpanel" aria-labelledby="tab-report" class="report" hidden>
+        <h2 id="report-headline"></h2>
+        <div class="report-cols">
+          <div><h3 id="report-a"></h3><ul id="report-list-a"></ul></div>
+          <div><h3 id="report-b"></h3><ul id="report-list-b"></ul></div>
+        </div>
+        <h3>Try next</h3>
+        <ul id="report-next"></ul>
+        <details id="thinking"><summary>How the model read this match</summary><p id="thinking-text"></p></details>
+        <p id="report-meta" class="meta"></p>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="dlg-ingest" class="sheet" aria-labelledby="ingest-title">
+    <form id="form-ingest" novalidate>
+      <div class="sheet-head"><h2 id="ingest-title">Analyze a match</h2><button class="btn small icon-only quiet" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="sheet-body">
+        <div class="source" role="radiogroup" aria-label="Where the film is">
+          <label><input type="radio" name="source" value="youtube" checked /><span>YouTube link</span></label>
+          <label><input type="radio" name="source" value="upload" /><span>Video file</span></label>
+        </div>
+        <div class="field" id="pane-youtube">
+          <label for="in-url">Match link</label>
+          <input id="in-url" class="input" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=" autocomplete="off" />
+          <span class="hint">The video has to be public. Past livestreams work too.</span>
+        </div>
+        <div class="field" id="pane-upload" hidden>
+          <span class="label" id="drop-label">Match video</span>
+          <label class="drop" id="drop"><input id="in-file" type="file" class="sr-only" accept="video/mp4,video/quicktime,video/webm,video/*" aria-labelledby="drop-label drop-name" /><b id="drop-name">Choose a video, or drop it here</b><span class="hint">MP4, MOV or WebM</span></label>
+        </div>
+        <div class="row">
+          <div class="field"><label for="in-start">Start at</label><input id="in-start" class="input num" type="text" placeholder="00:00" autocomplete="off" /></div>
+          <div class="field"><label for="in-end">Stop at</label><input id="in-end" class="input num" type="text" placeholder="End of film" autocomplete="off" /></div>
+        </div>
+        <p class="hint">Skipping warmups and timeouts gets results back sooner.</p>
+        <div class="row">
+          <div class="field"><label for="in-a">Your team</label><input id="in-a" class="input" type="text" placeholder="Navy jerseys, near side" autocomplete="off" /></div>
+          <div class="field"><label for="in-b">Opponent</label><input id="in-b" class="input" type="text" placeholder="White jerseys, far side" autocomplete="off" /></div>
+        </div>
+        <div class="field"><label for="in-focus">Anything to look for</label><input id="in-focus" class="input" type="text" placeholder="#12’s tendencies from the left side" autocomplete="off" /></div>
+        <details class="advanced"><summary>Analysis settings</summary>
+          <div class="row">
+            <div class="field"><label for="in-thinking">Thinking</label><select id="in-thinking" class="select"><option value="low">Low, fastest</option><option value="medium">Medium</option><option value="high" selected>High, recommended</option><option value="xhigh">Extra high, slowest</option></select></div>
+            <div class="field"><label for="in-fps">Frames per second</label><select id="in-fps" class="select"><option value="1" selected>1, for full sets</option><option value="2">2, for short clips</option></select></div>
+          </div>
+        </details>
+        <ul class="needs" id="needs"></ul>
+        <p id="ingest-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="sheet-foot"><button class="btn quiet" type="button" data-close>Cancel</button><button id="btn-run" class="btn primary" type="submit">Analyze match</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-details" class="sheet" aria-labelledby="details-title">
+    <form id="form-details" novalidate>
+      <div class="sheet-head"><h2 id="details-title">Match and teams</h2><button class="btn small icon-only quiet" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="sheet-body">
+        <div class="field"><label for="d-title">Match title</label><input id="d-title" class="input" type="text" maxlength="200" required /></div>
+        <div class="row code"><div class="field"><label for="d-a-name"><i class="dot"></i> First team</label><input id="d-a-name" class="input" type="text" maxlength="100" required /></div><div class="field"><label for="d-a-code">Short code</label><input id="d-a-code" class="input" type="text" maxlength="4" required /></div></div>
+        <div class="field"><label for="d-a-jersey">First team’s jersey</label><input id="d-a-jersey" class="input" type="text" maxlength="80" required /></div>
+        <div class="row code"><div class="field"><label for="d-b-name"><i class="dot team_b"></i> Second team</label><input id="d-b-name" class="input" type="text" maxlength="100" required /></div><div class="field"><label for="d-b-code">Short code</label><input id="d-b-code" class="input" type="text" maxlength="4" required /></div></div>
+        <div class="field"><label for="d-b-jersey">Second team’s jersey</label><input id="d-b-jersey" class="input" type="text" maxlength="80" required /></div>
+        <p id="details-hint" class="hint"></p>
+        <p id="details-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="sheet-foot"><button class="btn quiet" type="button" data-close>Cancel</button><button id="btn-details-save" class="btn primary" type="submit">Save changes</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-key" class="sheet narrow" aria-labelledby="key-title">
+    <form id="form-key" method="dialog">
+      <div class="sheet-head"><h2 id="key-title">Gemini API key</h2><button class="btn small icon-only quiet" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="sheet-body">
+        <p id="key-msg"></p>
+        <div class="field"><label for="key-input">Your key</label><input id="key-input" class="input" type="password" autocomplete="off" spellcheck="false" /><span class="hint">Needs a paid-tier Gemini project. The key stays in this browser tab and is sent only when you analyze a match.</span></div>
+      </div>
+      <div class="sheet-foot"><button id="btn-key-clear" class="btn danger quiet" type="button">Remove key</button><button class="btn primary" type="submit">Save key</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-delete" class="sheet narrow" aria-labelledby="delete-title">
+    <form method="dialog" id="form-delete">
+      <div class="sheet-body"><h2 id="delete-title">Delete this match?</h2><p id="delete-msg"></p></div>
+      <div class="sheet-foot"><button class="btn quiet" type="button" data-close autofocus>Keep it</button><button class="btn danger solid" type="submit">Delete match</button></div>
+    </form>
+  </dialog>
+
+  <noscript><p class="noscript">The film room needs JavaScript to play film and work out stats.</p></noscript>
+  <script src="/static/app.js"></script>
+</body>
+</html>

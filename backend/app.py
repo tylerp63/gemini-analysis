@@ -124,7 +124,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="VolleyNeon — Gemini 4 Neon Volleyball Game Analyzer",
+    title="Setpoint Film",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -403,7 +403,7 @@ async def export_session_csv(session_id: str) -> StreamingResponse:
             ]
         )
 
-    filename = f"volleyneon_{session.session_id}_events.csv"
+    filename = f"setpoint_{session.session_id}_events.csv"
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
@@ -414,7 +414,7 @@ async def export_session_csv(session_id: str) -> StreamingResponse:
 @app.get("/api/sessions/{session_id}/export.json")
 async def export_session_json(session_id: str) -> Response:
     session = _load_session(session_id)
-    filename = f"volleyneon_{session.session_id}_full.json"
+    filename = f"setpoint_{session.session_id}_full.json"
     return Response(
         content=session.model_dump_json(indent=2),
         media_type="application/json",
@@ -434,3 +434,11 @@ async def serve_index() -> FileResponse:
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="Frontend index.html not built yet")
     return FileResponse(index_path)
+
+
+@app.get("/film")
+async def film_room():
+    film_path = FRONTEND_DIR / "film.html"
+    if not film_path.exists():
+        raise HTTPException(status_code=404, detail="Frontend film.html not found")
+    return FileResponse(film_path)

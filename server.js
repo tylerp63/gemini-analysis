@@ -20,7 +20,7 @@ const {
 
 const GEMINI_MODEL_ID = "gemini-4-neon";
 const FRONTEND_DIR = path.join(__dirname, "frontend");
-const UPLOADS_DIR = path.join(os.tmpdir(), "volleyneon-uploads");
+const UPLOADS_DIR = path.join(os.tmpdir(), "setpoint-film-uploads");
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 // Initialize Firebase Admin SDK with explicit projectId & named databaseId
@@ -694,8 +694,12 @@ app.get("/", (_req, res) => {
   res.sendFile(path.join(FRONTEND_DIR, "index.html"));
 });
 
+app.get("/film", (_req, res) => {
+  res.sendFile(path.join(FRONTEND_DIR, "film.html"));
+});
+
 const port = Number(process.env.PORT) || 8080;
 const host = process.env.K_SERVICE ? "0.0.0.0" : "127.0.0.1";
 app.listen(port, host, () => {
-  console.log(`VolleyNeon server listening at http://localhost:${port}`);
+  console.log(`Setpoint Film server listening at http://localhost:${port}`);
 });
