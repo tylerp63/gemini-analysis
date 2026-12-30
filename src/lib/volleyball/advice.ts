@@ -1,3 +1,4 @@
+import { type CorrectedEvent, endsRally } from "./corrections";
 import { needsReview, playerKey } from "./identity";
 import { otherTeam } from "./format";
 import { MIN_EVIDENCE, MIN_PLAYS } from "./limits";
@@ -49,8 +50,9 @@ export interface Pattern {
   skill: Skill;
   /** Rallies with at least one of these contacts: lost ones for a cost, won ones for a strength. */
   points: number;
-  /** How many of those rallies ended on the contact. */
+  /** How many of those rallies ended on the contact, and in how many play went on. For the rest nobody can say. */
   ended: number;
+  wentOn: number;
   /** The exact contacts behind it, in match order. */
   contacts: string[];
   /** Those of them that the AI was unsure about and nobody has checked. */
@@ -60,7 +62,7 @@ export interface Pattern {
   total: number;
   /** The zone most of them share, when they do. */
   zone: { zone: CourtZone; count: number } | null;
-  /** Among `contacts`: attacks that were blocked, serves that were aces. */
+  /** Among `contacts`: attacks that were blocked, serves that were aces, blocks that scored. */
   special: number;
 }
 
@@ -68,8 +70,11 @@ export interface Pattern {
 export interface Rival {
   skill: Skill;
   points: number;
+  ended: number;
   /** Its plays have to be checked before anyone can say. */
   unsure: boolean;
+  /** How many of its plays the AI was unsure about. */
+  doubts: number;
 }
 
 export type CostFinding = Pattern & {
@@ -93,12 +98,14 @@ export interface PlayerAdvice {
   plays: number;
   cost: CostFinding | null;
   worked: Pattern | null;
+  /** Without anything that worked: what came up often enough, but in too small a share of the attempts. */
+  nearly: Pattern | null;
   focus: PracticeFocus | null;
   /** Plays to check before relying on this, the most useful first. None of them has been checked. */
   toCheck: string[];
 }
 
-type Contact = VolleyballEvent;
+type Contact = VolleyballEvent & Pick<CorrectedEvent, "source">;
 
 interface Judged {
   event: Contact;
@@ -106,8 +113,8 @@ interface Judged {
   trouble: boolean;
   good: boolean;
   unsure: boolean;
-  /** The rally was over with this contact. */
-  ended: boolean;
+  /** Whether the rally was over with this contact. `unclear`: the AI tagged nothing after it. */
+  after: "ended" | "went_on" | "unclear";
   /** Null when nobody knows who won the rally. */
   won: boolean | null;
 }
@@ -141,6 +148,7 @@ function isGood(event: Contact, rally: readonly Contact[]): boolean {
       return event.result === "kill";
     case "dig":
       return event.result === "dig_success" || event.result === "in_play";
+    // A free ball is an easy one, so keeping it in play is no strength.
     case "block":
       return event.result === "stuff_block" || event.result === "block_touch";
     case "set":
@@ -150,18 +158,23 @@ function isGood(event: Contact, rally: readonly Contact[]): boolean {
   }
 }
 
-/** The rally ended on this contact: it decided the point, nothing came after it, or it was stuffed for the point. */
-function endedOn(event: Contact, rally: readonly Contact[], terminalId: string): boolean {
-  if (event.id === terminalId) return true;
+/**
+ * What happened after a contact. Only a result that can decide a point ends a rally. When the AI tagged nothing after
+ * a playable ball, it missed the rest.
+ */
+function after(event: Contact, rally: readonly Contact[], terminalId: string): Judged["after"] {
   const rest = rally.slice(rally.indexOf(event) + 1);
-  if (rest.length === 0) return true;
-  return (
-    event.action === "attack" &&
-    event.result === "blocked" &&
-    rest.length === 1 &&
-    rest[0]!.team !== event.team &&
-    rest[0]!.result === "stuff_block"
-  );
+  const blocked = event.action === "attack" && event.result === "blocked";
+  const last = event.id === terminalId || rest.length === 0;
+  if (last) return endsRally(event) || blocked ? "ended" : rest.length === 0 ? "unclear" : "went_on";
+  if (!blocked) return "went_on";
+  // Stuffed for the point: only blocks up to the stuff, and after it at most the ball falling on the own side.
+  const stuff = rest.findIndex((other) => other.team !== event.team && other.result === "stuff_block");
+  const stuffed =
+    stuff >= 0 &&
+    rest.slice(0, stuff).every((other) => other.team !== event.team && other.action === "block") &&
+    rest.slice(stuff + 1).every((other) => other.team === event.team && other.result === "error");
+  return stuffed ? "ended" : "went_on";
 }
 
 function judge(
@@ -177,7 +190,7 @@ function judge(
     trouble: isTrouble(event),
     good,
     unsure: needsReview(event) || (pass !== null && needsReview(pass)),
-    ended: endedOn(event, rally, summary.terminal_event_id),
+    after: after(event, rally, summary.terminal_event_id),
     won: summary.point_winner === null ? null : summary.point_winner === event.team,
   };
 }
@@ -206,16 +219,22 @@ function sharedZone(contacts: readonly Contact[], side: "zone_from" | "zone_to")
 
 /** Collects one outcome of one skill. `side` is which rallies count as its evidence. */
 function candidate(plays: readonly Judged[], skill: Skill, outcome: "trouble" | "good"): Candidate {
-  const ofSkill = plays.filter((play) => play.skill === skill);
+  const ofSkill = plays.filter(
+    (play) => play.skill === skill && (outcome === "trouble" || play.event.action !== "freeball"),
+  );
   const matching = ofSkill.filter((play) => play[outcome]);
   const behind = matching.filter((play) => play.won === (outcome === "good"));
-  const rallies = new Map<string, { sure: boolean; ended: boolean }>();
+  const rallies = new Map<string, { sure: boolean; ended: boolean; wentOn: boolean }>();
   let evidence = 0;
   let rank = 0;
   for (const play of behind) {
     const key = rallyId(play.event);
     const known = rallies.get(key);
-    rallies.set(key, { sure: known?.sure || !play.unsure, ended: known?.ended || play.ended });
+    rallies.set(key, {
+      sure: known?.sure || !play.unsure,
+      ended: known?.ended || play.after === "ended",
+      wentOn: known?.wentOn || play.after === "went_on",
+    });
   }
   for (const { sure, ended } of rallies.values()) {
     const weight = sure ? 1 : UNSURE_WEIGHT;
@@ -230,6 +249,7 @@ function candidate(plays: readonly Judged[], skill: Skill, outcome: "trouble" | 
       skill,
       points: rallies.size,
       ended: [...rallies.values()].filter((rally) => rally.ended).length,
+      wentOn: [...rallies.values()].filter((rally) => rally.wentOn && !rally.ended).length,
       contacts: events.map((event) => event.id),
       unsure: behind.filter((play) => play.unsure).map((play) => play.event.id),
       // Any play can turn into a fault, so faults are counted against all of them.
@@ -243,10 +263,12 @@ function candidate(plays: readonly Judged[], skill: Skill, outcome: "trouble" | 
           : skill === "set" || skill === "fault"
             ? null
             : sharedZone(events, "zone_from"),
-      special: events.filter((event) => event.result === (skill === "serve" ? "ace" : "blocked")).length,
+      special: events.filter((event) => event.result === SPECIAL[skill]).length,
     },
   };
 }
+
+const SPECIAL: Partial<Record<Skill, string>> = { serve: "ace", attack: "blocked", block: "stuff_block" };
 
 const share = ({ pattern }: Candidate) => (pattern.attempts > 0 ? pattern.total / pattern.attempts : 0);
 
@@ -274,26 +296,31 @@ function findCost(candidates: readonly Candidate[]): CostFinding | null {
       .map(({ pattern, evidence }) => ({
         skill: pattern.skill,
         points: pattern.points,
+        ended: pattern.ended,
         unsure: evidence < MIN_EVIDENCE,
+        doubts: pattern.unsure.length,
       })),
   };
 }
 
-function findWorked(candidates: readonly Candidate[], avoid: Skill | null): Pattern | null {
-  const strong = candidates
-    .filter((item) => item.evidence >= MIN_EVIDENCE && share(item) >= MIN_GOOD_SHARE[item.pattern.skill])
-    .sort(byStrength);
-  return (strong.find((item) => item.pattern.skill !== avoid) ?? strong[0])?.pattern ?? null;
+function findWorked(candidates: readonly Candidate[], avoid: Skill | null): Pick<PlayerAdvice, "worked" | "nearly"> {
+  const often = candidates.filter((item) => item.evidence >= MIN_EVIDENCE).sort(byStrength);
+  const strong = often.filter((item) => share(item) >= MIN_GOOD_SHARE[item.pattern.skill]);
+  const worked = strong.find((item) => item.pattern.skill !== avoid) ?? strong[0];
+  return { worked: worked?.pattern ?? null, nearly: worked ? null : (often[0]?.pattern ?? null) };
 }
 
+/** The owner looked at this contact, or added it. */
+export const isChecked = (event: Contact): boolean => Boolean(event.edited_at) || event.source === "user";
+
 function adviseFrom(plays: readonly Judged[]): PlayerAdvice {
-  const none = { cost: null, worked: null, focus: null, toCheck: [] };
+  const none = { cost: null, worked: null, nearly: null, focus: null, toCheck: [] };
   if (plays.length === 0) return { status: "not_found", plays: 0, ...none };
   if (plays.length < MIN_PLAYS) return { status: "too_few", plays: plays.length, ...none };
 
   const troubles = SKILLS.map((skill) => candidate(plays, skill, "trouble"));
   const cost = findCost(troubles);
-  const worked = findWorked(
+  const { worked, nearly } = findWorked(
     SKILLS.map((skill) => candidate(plays, skill, "good")),
     cost?.skill ?? null,
   );
@@ -311,17 +338,20 @@ function adviseFrom(plays: readonly Judged[]): PlayerAdvice {
   }
 
   // Uncertain plays that could change the answer come first, then the rest of the evidence against the player.
-  const unchecked = new Set(plays.filter((play) => !play.event.edited_at).map((play) => play.event.id));
+  // Contacts the owner added need no check. In a good serve, the doubt can be about the pass after it, which the owner
+  // cannot settle by saying whose serve it was.
+  const unchecked = new Set(plays.filter((play) => !isChecked(play.event)).map((play) => play.event.id));
+  const doubted = new Set(plays.filter((play) => needsReview(play.event)).map((play) => play.event.id));
   const close = troubles
     .map((item) => item.pattern)
     .filter((pattern) => pattern.points >= MIN_EVIDENCE && pattern.skill !== cost?.skill);
   const toCheck = [
     ...(cost?.unsure ?? []),
     ...close.flatMap((pattern) => pattern.unsure),
-    ...(worked?.unsure ?? []),
+    ...(worked?.unsure ?? []).filter((id) => doubted.has(id)),
     ...(cost?.contacts ?? []),
   ].filter((id) => unchecked.has(id));
-  return { status: "ready", plays: plays.length, cost, worked, focus, toCheck: [...new Set(toCheck)] };
+  return { status: "ready", plays: plays.length, cost, worked, nearly, focus, toCheck: [...new Set(toCheck)] };
 }
 
 /** Trouble against attempts for every skill the player used, without uncertain contacts. */
@@ -332,10 +362,12 @@ function countSkills(plays: readonly Judged[]): Partial<Record<Skill, SkillCount
     const all = skill === "fault" ? plays : plays.filter((play) => play.skill === skill);
     if (all.length === 0) continue;
     const used = skill === "fault" ? sure : sure.filter((play) => play.skill === skill);
+    const wrong = (list: readonly Judged[]) => list.filter((play) => play.skill === skill && play.trouble).length;
     counts[skill] = {
       attempts: used.length,
-      trouble: used.filter((play) => play.skill === skill && play.trouble).length,
+      trouble: wrong(used),
       left_out: all.length - used.length,
+      left_out_trouble: wrong(all) - wrong(used),
     };
   }
   return counts;
@@ -380,12 +412,13 @@ export function advisePlayer(
 export function focusLines(events: readonly Contact[], rallies: readonly RallyResult[]): PlayerFocusLine[] {
   return [...playsByPlayer(events, rallies)].map(([id, plays]) => {
     const [team, ...key] = id.split(":");
-    const { status, focus } = adviseFrom(plays);
+    const { status, focus, cost } = adviseFrom(plays);
     return {
       team: team as TeamId,
       key: key.join(":"),
       enough: status === "ready",
       focus: focus?.reason === "cost" ? focus.skill : null,
+      waiting: cost?.kind === "check",
       skills: countSkills(plays),
     };
   });

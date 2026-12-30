@@ -68,5 +68,32 @@ describe("restoreContact", () => {
     const named = applyOps(events, [{ id: "0", kind: "update", eventId: other.id, patch: { point_winner: winner } }]);
     const [back] = restoreContact(named, claim.id);
     expect(back!.point_winner).toBeNull();
+    // Both undone, in this order: the AI's claim must still be known.
+    const first = applyOps(named, [{ id: "1", kind: "restore", event: named.find((event) => event.id === claim.id)! }]);
+    const both = applyOps(first, [{ id: "2", kind: "restore", event: first.find((event) => event.id === other.id)! }]);
+    expect(strip(both)).toEqual(strip(events));
+  });
+
+  it("gives the point back to a contact that was corrected too, and keeps that correction", () => {
+    const winner = claim.point_winner === "team_a" ? "team_b" : "team_a";
+    for (const patch of [{ player: null }, { description: claim.description }]) {
+      const corrected = applyOps(events, [{ id: "0", kind: "update", eventId: claim.id, patch }]);
+      const named = applyOps(corrected, [{ id: "1", kind: "update", eventId: other.id, patch: { point_winner: winner } }]);
+      const undone = applyOps(named, [{ id: "2", kind: "restore", event: named.find((event) => event.id === other.id)! }]);
+      expect(strip(undone)).toEqual(strip(corrected));
+      expect(undone.find((event) => event.id === claim.id)!.edited_at).toBeTruthy();
+    }
+  });
+
+  it("does not count a contact as checked because it lost its claim, and undoes a check of it", () => {
+    const winner = claim.point_winner === "team_a" ? "team_b" : "team_a";
+    const named = applyOps(events, [{ id: "0", kind: "update", eventId: other.id, patch: { point_winner: winner } }]);
+    expect(named.find((event) => event.id === claim.id)!.edited_at).toBeNull();
+    const checked = applyOps(named, [{ id: "1", kind: "update", eventId: claim.id, patch: { description: claim.description } }]);
+    const steps = undoSteps(named, checked, claim.id);
+    expect(steps).toMatchObject([{ kind: "restore" }]);
+    const undone = applyOps(checked, [{ id: "2", kind: "restore", event: steps[0]!.event }]);
+    expect(strip(undone)).toEqual(strip(named));
+    expect(undone.find((event) => event.id === claim.id)!.edited_at).toBeNull();
   });
 });

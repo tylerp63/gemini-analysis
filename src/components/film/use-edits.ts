@@ -7,7 +7,7 @@ import { api } from "./api";
 import { applyOps, draftEvent, type EditOp, placeEvent, putBack, undoSteps } from "./model/edits";
 import type { ReportEvent } from "./types";
 
-/** Takes one saved change back. Rejects when that could not be saved. */
+/** Takes one saved change back. Rejects when that could not be saved. Calling it again goes on where it stopped. */
 export type Undo = () => Promise<void>;
 
 export interface Edits {
@@ -114,14 +114,17 @@ export function useEdits(initial: readonly ReportEvent[], matchId: string | null
   );
 
   const undoOf = useCallback(
-    (before: readonly ReportEvent[], after: readonly ReportEvent[], id: string): Undo =>
-      async () => {
-        for (const step of undoSteps(before, after, id)) {
+    (before: readonly ReportEvent[], after: readonly ReportEvent[], id: string): Undo => {
+      const steps = undoSteps(before, after, id);
+      return async () => {
+        for (let step = steps[0]; step; step = steps[0]) {
           if (step.kind === "delete") await sendRemove(step.event);
           else if (step.kind === "restore") await restore(step.event);
           else await sendUpdate(step.event, step.patch);
+          steps.shift();
         }
-      },
+      };
+    },
     [sendRemove, sendUpdate, restore],
   );
 

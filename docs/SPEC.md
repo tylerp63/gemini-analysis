@@ -276,8 +276,9 @@ most, what worked and what to practice next. Every claim opens the plays behind 
   AI wording was considered and left out: it adds cost and a way to be wrong, and says nothing the counts do not.
 - Advice is worked out from the contacts each time and is never stored as text. Reports made before this feature get
   it without a new analysis.
-- Text never says that a contact caused a loss unless the rally ended on it. Otherwise it says that the contact
-  "came up in" the rally and that play went on.
+- Text never says that a contact caused a loss. It says that a point "ended on" a contact only when its own result can
+  decide a point (an error, or an attack stuffed for the point). Otherwise the contact "came up in" the rally, and the
+  text says that play went on, or that the AI tagged nothing after it.
 - No claims about technique, effort, body or health. No accuracy claims. Drills are ordinary ball drills that use only
   what the counts show.
 - With too little evidence, the report says so and names what is missing.
@@ -291,7 +292,7 @@ Each contact belongs to one skill. "Trouble" and "good" follow from the result a
 | Serving | error | ace, or a serve the other team passed badly (0, 1 or error) |
 | Receiving | error, 0 or 1 pass | 2 or 3 pass |
 | Attacking | error or blocked | kill |
-| Defense (digs and free balls) | error | dig kept in play |
+| Defense (digs and free balls) | error | dig kept in play. Free balls are easy, so they are not counted here |
 | Blocking | error | stuff block or block touch |
 | Setting | error | assist |
 | Faults | any | none |
@@ -314,6 +315,7 @@ side. For each skill:
 **What worked** uses the same evidence and rank on good contacts in rallies the team won. It also needs a minimum
 share of good contacts, so that a skill that mostly failed is not praised: serving 25%, receiving 50%, attacking 30%,
 defense 50%, blocking 50%, setting 25%. A different skill from the one above is preferred.
+A skill that came up often but in too small a share is named with its counts as "not a clear strength yet".
 
 **Focus** is the skill that cost the most, with one drill. Attacking has two drills, for shots that missed and shots
 that were blocked. With no such pattern, the focus is to keep building on what worked, and it is labeled that way.
@@ -336,12 +338,13 @@ These are product choices, not measured thresholds. Review them when real matche
 ### Quick check
 
 The report lists the plays behind the advice, uncertain ones first. "That was me" marks a play as checked. "Not me"
-clears its player. "Fix" opens the edit form. Each change goes through the normal correction routes, so stats and advice
+clears its player. Contacts the owner added are not asked about. "Fix" opens the edit form. Each change goes through the normal correction routes, so stats and advice
 follow at once.
 
 Undo: `POST /api/matches/:id/events/:eventId/restore`. A deleted contact comes back as it was. An edited AI
 contact goes back to the AI's version and counts as unchecked again. If naming a winner on it had cleared other contacts'
-claims to the point, those return too, unless the owner still names a winner in that rally. A contact edited before is
+claims to the point, those return too, with their other corrections kept, unless the owner still names a winner in that
+rally. Losing a claim that way does not count as being checked. A contact edited before is
 returned to how it was before the latest change by the notification's Undo, contact by contact. "Undo" beside a checked play always goes back
 to the AI's version. An undone deletion works only from its notification.
 
@@ -349,7 +352,7 @@ to the AI's version. An undone deletion works only from its notification.
 
 The last focus is the one from the most recent earlier match (by match date, then by when it was added) that had one.
 The next report compares the share of trouble contacts for that skill: every attempt, in won and lost rallies, because
-this is about the player and not the result. Uncertain, unchecked contacts are left out. The answer is better, about the
+this is about the player and not the result. Uncertain, unchecked contacts are left out, and if counting them would change the answer, there is none. The answer is better, about the
 same, worse, or not enough to tell. Simulated and real matches are never compared.
 
 Nothing new is stored in the database. `matches.stats` holds one short line per player (`stats.focus`: skill, attempts and trouble
@@ -362,7 +365,9 @@ needed. Deleting a match removes it from the history.
 - Sample: the same, for #12, with an invented earlier match. Changes stay in the tab.
 - Marketing: the landing page shows the sample player's advice, worked out by the same code. Pricing leads with the promise.
 - Shared pages: no advice, no question about the player, and no sign of who the owner is. Shared contacts do not say
-  which ones the owner checked, because the quick check would make that a trail to the owner's number.
+  which ones the owner checked, because the quick check would make that a trail to the owner's number. For the same reason they leave out the
+  confidence of clear contacts, the average confidence, the count of corrected contacts, and the AI's note on a contact
+  whose number was changed, and contacts are numbered anew.
 - Trends: the focus of each match and how the one before it went.
 
 | State | What the player sees |

@@ -110,7 +110,7 @@ export type UndoStep =
 
 /**
  * What takes a change back. One change can touch several contacts, because naming a winner takes the claim off the
- * others in the rally. A contact that nobody had corrected before goes back to the AI's version. One that had been
+ * others in the rally. A contact that nobody had checked before goes back to the AI's version. One that had been
  * gets its earlier values. The changed contact comes first, so that it lets go of the point before another takes it.
  */
 export function undoSteps(before: readonly ReportEvent[], after: readonly ReportEvent[], changedId: string): UndoStep[] {
@@ -121,7 +121,7 @@ export function undoSteps(before: readonly ReportEvent[], after: readonly Report
     old.delete(event.id);
     if (previous === event) continue;
     if (!previous) steps.push({ kind: "delete", event });
-    else if (!previous.original && previous.source !== "user") steps.push({ kind: "restore", event });
+    else if (!previous.edited_at && previous.source !== "user") steps.push({ kind: "restore", event });
     else {
       const patch = changedFields(event, bodyOf(previous));
       if (patch) steps.push({ kind: "update", event, patch });

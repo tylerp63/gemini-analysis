@@ -13,6 +13,7 @@ import {
 } from "@/lib/volleyball";
 import { contactText, outcomeText, TeamMark, TeamSwatch } from "./contact-label";
 import { plural } from "@/lib/format";
+import { focusIfLost } from "./focus";
 import { isUnsaved } from "./model/edits";
 import {
   contactAt,
@@ -72,7 +73,10 @@ export function PlaysView() {
           {(contactMode || filter.set !== null) && (
             <button
               type="button"
-              onClick={() => setFilter(NO_FILTER)}
+              onClick={() => {
+                setFilter(NO_FILTER);
+                focusIfLost("play-filters");
+              }}
               className="ml-2 min-h-11 cursor-pointer font-medium text-accent underline-offset-4 hover:underline lg:min-h-8"
             >
               {filter.only ? "Show all plays" : "Clear"}
@@ -164,7 +168,7 @@ function Filters() {
   const inMenu = MENU_KINDS.some((group) => group.kinds.includes(filter.kind)) || filter.kind === "all";
 
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div id="play-filters" role="group" aria-label="Filters" tabIndex={-1} className="grid grid-cols-1 gap-2 focus:outline-none">
       <div
         className={cn(
           "grid gap-2 *:min-w-0",

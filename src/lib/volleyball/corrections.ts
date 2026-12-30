@@ -87,20 +87,22 @@ export function isOverruled(event: CorrectedEvent, rally: readonly CorrectedEven
 const sameRally = (a: VolleyballEvent, b: VolleyballEvent) =>
   a.set_number === b.set_number && a.rally_number === b.rally_number;
 
-/** The owner changed nothing here. Naming a winner elsewhere in the rally took this contact's claim. */
-function lostOnlyItsClaim(event: CorrectedEvent): boolean {
-  const { original } = event;
-  return (
-    Boolean(original?.point_winner) &&
-    event.point_winner === null &&
-    AI_FIELDS.every((field) => field === "point_winner" || !(field in original!) || original![field] === event[field])
-  );
-}
+/** Naming a winner elsewhere in the rally took the AI's claim off this contact. Who did what is as the AI said. */
+const lostItsClaim = (event: CorrectedEvent): boolean =>
+  Boolean(event.original?.point_winner) && event.point_winner === null && !outcomeIsOwners(event);
+
+const withoutClaim = <E extends CorrectedEvent>(event: E): E => ({
+  ...event,
+  point_winner: null,
+  original: aiVersion(event),
+});
 
 /**
  * Undoes the corrections of one contact. A deleted contact comes back as it was. An edited one goes back to the AI's
- * version, unchecked, and so do contacts that lost their claim to the point because of it, unless the owner still
- * names a winner in their rally. Returns only what changes. `events` must include the contact, deleted or not.
+ * version, unchecked. Contacts that lost their claim to the point because of it get that back and keep their other
+ * corrections, unless the owner still names a winner in their rally. A contact that has to stay without its claim
+ * keeps the AI's version, so that a later undo can return it. Returns only what changes, the contact itself first.
+ * `events` must include it, deleted or not.
  */
 export function restoreContact<E extends CorrectedEvent>(events: readonly E[], id: string): E[] {
   const event = events.find((other) => other.id === id);
@@ -112,15 +114,22 @@ export function restoreContact<E extends CorrectedEvent>(events: readonly E[], i
   if (event.deleted_at) {
     const back: E = { ...event, deleted_at: null };
     // The owner named another winner while it was gone.
-    return [back.point_winner && !winnerIsOwners(back) && named(back, others) ? { ...back, point_winner: null } : back];
+    const taken = back.point_winner && !winnerIsOwners(back) && named(back, others);
+    return [taken ? withoutClaim(back) : back];
   }
   if (!event.original) return [];
 
   const back: E = { ...event, ...event.original, edited_at: null, original: null };
   const freed = others
-    .filter((other) => (sameRally(other, event) || sameRally(other, back)) && lostOnlyItsClaim(other))
-    .filter((other) => !named(other, others))
-    .map((other): E => ({ ...other, point_winner: other.original!.point_winner, edited_at: null, original: null }));
-  if (back.point_winner && named(back, others)) return [{ ...back, point_winner: null }, ...freed];
+    .filter((other) => event.point_winner !== null && winnerIsOwners(event) && sameRally(other, event))
+    .filter((other) => lostItsClaim(other) && !named(other, others))
+    .map(
+      (other): E => ({
+        ...other,
+        point_winner: other.original!.point_winner,
+        original: other.edited_at ? other.original : null,
+      }),
+    );
+  if (back.point_winner && named(back, others)) return [withoutClaim(back), ...freed];
   return [back, ...freed];
 }

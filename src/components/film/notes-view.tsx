@@ -76,7 +76,7 @@ function Coverage() {
     ["Contacts", coverage.event_count.toLocaleString("en-US")],
     ["Rallies", String(coverage.rally_count)],
     ["Rallies without a clear winner", String(coverage.undecided_rallies)],
-    ...(coverage.average_confidence === null
+    ...(mode === "shared" || coverage.average_confidence === null
       ? []
       : ([["Average AI confidence", `${Math.round(coverage.average_confidence * 100)}%`]] as [string, string][])),
     // A shared page is not told which contacts the owner checked.

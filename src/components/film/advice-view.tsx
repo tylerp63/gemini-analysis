@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowRight, ArrowUp, CircleAlert, Play } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, cn } from "@/components/ui";
 import { formatDate, plural } from "@/lib/format";
 import {
@@ -23,6 +23,7 @@ import {
   followUpText,
   NO_COST_TEXT,
   NO_WORKED_TEXT,
+  nearlyText,
   VERDICT_TITLES,
   workedText,
 } from "@/lib/volleyball/advice-text";
@@ -37,7 +38,16 @@ export function AdviceView() {
   const [changing, setChanging] = useState(false);
   const advice = useMemo(() => (me ? advisePlayer(events, stats.rallies, me) : null), [me, events, stats.rallies]);
 
-  if (!me || !advice || changing || advice.status === "not_found") {
+  // The form and the advice replace each other, along with the button that was pressed. Say where the reader is now.
+  const asking = !me || !advice || changing || advice.status === "not_found";
+  const screen = !asking ? "advice" : changing || !me ? "form" : `not found ${me.key}`;
+  const last = useRef(screen);
+  useEffect(() => {
+    if (last.current !== screen) document.getElementById("advice-title")?.focus();
+    last.current = screen;
+  }, [screen]);
+
+  if (asking) {
     return (
       <div className="grid max-w-xl gap-5">
         <SimulatedNote />
@@ -56,7 +66,9 @@ export function AdviceView() {
     <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_23rem]">
       <div className="grid min-w-0 gap-8">
         <header className="grid gap-2">
-          <h2 className="text-xl font-semibold sm:text-2xl">What to take from this match</h2>
+          <h2 id="advice-title" tabIndex={-1} className="text-xl font-semibold focus:outline-none sm:text-2xl">
+            What to take from this match
+          </h2>
           <p className="text-sm text-muted">
             For {me.label}, {teams[me.team].name}. From {plural(advice.plays, "play")}{" "}
             {mode === "sample" ? "tagged by hand." : "tagged by AI. These are estimates and can be wrong."}
@@ -124,7 +136,7 @@ function TooFew({ plays, label }: { plays: number; label: string }) {
 
 function Findings({ advice }: { advice: PlayerAdvice }) {
   const { lastFocus } = useReport();
-  const { cost, worked, focus } = advice;
+  const { cost, worked, nearly, focus } = advice;
   return (
     <>
       {lastFocus && <FollowUpNote last={lastFocus} />}
@@ -134,7 +146,7 @@ function Findings({ advice }: { advice: PlayerAdvice }) {
         text={cost && costText(cost)}
         none={NO_COST_TEXT}
       />
-      <Finding kicker="What worked" pattern={worked} text={worked && workedText(worked)} none={NO_WORKED_TEXT} />
+      <Finding kicker="What worked" pattern={worked ?? nearly} text={worked ? workedText(worked) : nearly && nearlyText(nearly)} none={NO_WORKED_TEXT} />
       {focus ? <Focus focus={focus} /> : <NoFocus waiting={cost?.kind === "check"} />}
     </>
   );

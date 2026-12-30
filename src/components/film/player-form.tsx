@@ -18,7 +18,7 @@ export function PlayerForm({
   onDone: () => void;
   onCancel?: () => void;
 }) {
-  const { match, stats, teams, choosePlayer } = useReport();
+  const { match, stats, teams, choosePlayer, showPlays } = useReport();
   const [team, setTeam] = useState<TeamId | null>(match.my_team);
   const [player, setPlayer] = useState(match.my_player ?? "");
   const [errors, setErrors] = useState<{ team?: string; player?: string; save?: string }>({});
@@ -50,14 +50,19 @@ export function PlayerForm({
   return (
     <form onSubmit={submit} noValidate className="grid gap-6">
       <div className="grid gap-2">
-        <h2 className="text-xl font-semibold sm:text-2xl">
+        <h2 id="advice-title" tabIndex={-1} className="text-xl font-semibold focus:outline-none sm:text-2xl">
           {notFound ? `No plays found for ${notFound}` : "Which player are you?"}
         </h2>
         <p className="max-w-prose text-muted">
           {notFound
-            ? `The AI did not tag any ${match.my_team ? `${teams[match.my_team].name} ` : ""}play with that number. It may have read your number wrong. Pick one it did find, or open Film and correct your plays.`
+            ? `The AI did not tag any ${match.my_team ? `${teams[match.my_team].name} ` : ""}play with that number. It may have read your number wrong. ${stats.players.some((line) => line.team === match.my_team) ? "Pick one it did find, or fix your plays by hand." : "It could not read any number on this team, so your plays have to be fixed by hand."}`
             : "Then you see what cost you points, what worked and what to work on next, with the plays to prove it. Only you can see this."}
         </p>
+        {notFound && match.my_team && (
+          <Button variant="secondary" className="justify-self-start" onClick={() => showPlays({ team: match.my_team })}>
+            See your team’s plays
+          </Button>
+        )}
       </div>
       <fieldset className="grid gap-2" aria-describedby={errors.team ? "team-error" : undefined}>
         <legend className="mb-1.5 text-sm font-medium">Your team</legend>

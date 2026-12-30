@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { advisePlayer, type PlayerAdvice, unnamedTrouble } from "./advice";
-import { costText, SKILL_NAMES, TROUBLE_TITLES, workedText } from "./advice-text";
+import { advisePlayer, focusLines, type PlayerAdvice, unnamedTrouble } from "./advice";
+import { costText, nearlyText, SKILL_NAMES, TROUBLE_TITLES, workedText } from "./advice-text";
 import { drillFor } from "./drills";
 import { sampleEvents } from "./sample-match";
 import { sampleSetEvents } from "./sample-set";
@@ -112,7 +112,7 @@ describe("what cost the most", () => {
   it("ranks points that ended on the player above longer rallies, and mentions the other skill", () => {
     const { cost } = advise(match(...times(5, weakPass()), ...times(3, missedServe()), ...times(3, serveIn)));
     expect(cost).toMatchObject({ skill: "serve", points: 3 });
-    expect(cost!.rivals).toEqual([{ skill: "receive", points: 5, unsure: false }]);
+    expect(cost!.rivals).toEqual([{ skill: "receive", points: 5, ended: 0, unsure: false, doubts: 0 }]);
     expect(costText(cost!).body.at(-1)).toBe(
       "Weak passes off the serve came up in 5 lost points too, but fewer of those ended on the play.",
     );
@@ -193,7 +193,7 @@ describe("uncertain contacts", () => {
 describe("too little to go on", () => {
   it("says so below eight plays, however bad they were", () => {
     expect(advise(match(...times(7, missedServe())))).toEqual({
-      status: "too_few", plays: 7, cost: null, worked: null, focus: null, toCheck: [],
+      status: "too_few", plays: 7, cost: null, worked: null, nearly: null, focus: null, toCheck: [],
     });
     expect(advise(match(...times(8, missedServe()))).status).toBe("ready");
     expect(advise(sampleEvents)).toMatchObject({ status: "too_few", plays: 5 });
@@ -313,5 +313,85 @@ describe("the words", () => {
     const said = [costText(cost!), workedText(worked!)].flatMap((text) => text.body.join(" ").match(/\d+/g) ?? []);
     expect(said.length).toBeGreaterThan(5);
     for (const number of said) expect(allowed).toContain(Number(number));
+  });
+});
+
+describe("sentences that must match what happened", () => {
+  const unsure = { confidence: 0.4 };
+
+  it("counts a stuff as the end of the attack, also behind a double block or before the ball falls", () => {
+    const double: Row[] = [...hit("blocked"), ["team_b", "#14", "block", "block_touch"], ["team_b", "#15", "block", "stuff_block"]];
+    const falls: Row[] = [...hit("blocked"), ["team_b", "#15", "block", "stuff_block", { point_winner: "team_b" }], ["team_a", "#4", "dig", "error"]];
+    const { cost } = advise(match(...times(2, double), ...times(2, falls), ...times(3, missedServe()), ...times(4, serveIn)));
+    expect(cost).toMatchObject({ skill: "attack", points: 4, ended: 4 });
+    const covered: Row[] = [...hit("blocked"), ["team_a", "#4", "dig", "dig_success"], ["team_b", "#8", "attack", "kill"]];
+    expect(advise(match(...times(8, covered))).cost).toMatchObject({ ended: 0, wentOn: 8 });
+  });
+
+  it("does not say that a playable pass ended the point when nothing after it was tagged", () => {
+    const cut: Row[] = [["team_b", "#8", "serve", "in_play"], ["team_a", "#12", "receive", "pass_1", { point_winner: "team_b" }]];
+    const { cost } = advise(match(...times(4, cut), ...times(4, goodPass)));
+    expect(cost).toMatchObject({ points: 4, ended: 0, wentOn: 0 });
+    const text = costText(cost!).body.join(" ");
+    expect(text).toContain("The AI tagged nothing after it");
+    expect(text).not.toMatch(/ended on|ended right there|play went on/i);
+    const mixed = advise(match(...times(2, cut), ...times(3, weakPass()), ...times(4, goodPass))).cost!;
+    expect(costText(mixed).body[1]).toBe(
+      "In 3, play went on, so other plays mattered too. In the other 2, the AI tagged nothing after it.",
+    );
+  });
+
+  it("gives the real reason why a skill that came up more is not first", () => {
+    const { cost } = advise(
+      match(...times(4, missedServe()), ...times(4, hit("error", unsure)), hit("error"), ...times(4, serveIn)),
+    );
+    expect(cost).toMatchObject({ skill: "serve", points: 4 });
+    expect(costText(cost!).body.at(-1)).toBe(
+      "Attacks that missed or got blocked came up in 5 lost points too, but the AI was unsure about some of those plays.",
+    );
+  });
+
+  it("does not count free balls as digs that failed", () => {
+    const kept = (action: EventAction, result: EventResult): Row[] => [["team_a", "#12", action, result], ["team_a", "#7", "attack", "kill"]];
+    const { worked } = advise(match(...times(4, kept("dig", "dig_success")), ...times(5, kept("freeball", "in_play"))));
+    expect(worked).toMatchObject({ skill: "dig", points: 4, attempts: 4 });
+    expect(workedText(worked!).body.at(-1)).toBe("Overall, 4 of your 4 digs stayed in play.");
+  });
+
+  it("does not call a block touch a stuff block", () => {
+    const touch: Row[] = [["team_b", "#8", "attack", "in_play"], ["team_a", "#12", "block", "block_touch", { point_winner: "team_a" }]];
+    const { worked } = advise(match(...times(8, touch)));
+    expect(workedText(worked!).body[0]).toBe("A block or block touch from you came up in 8 points your team won.");
+    const stuff: Row[] = [["team_b", "#8", "attack", "blocked"], ["team_a", "#12", "block", "stuff_block"]];
+    expect(workedText(advise(match(...times(8, stuff))).worked!).body[0]).toBe("You ended 8 points with a stuff block.");
+  });
+
+  it("says what came up often but in too small a share", () => {
+    const { worked, nearly } = advise(match(...times(5, hit("kill")), ...times(15, hit("in_play"))));
+    expect(worked).toBeNull();
+    expect(nearlyText(nearly!).body.join(" ")).toBe(
+      "A kill from you came up in 5 points your team won. But only 5 of your 20 attacks were kills, which is too small a share to call it a strength.",
+    );
+  });
+
+  it("does not ask about contacts the owner added, or about a pass the owner cannot judge", () => {
+    const added = match(...times(4, missedServe()), ...times(6, serveIn)).map((e) =>
+      e.result === "error" && e.player === "#12" ? { ...e, source: "user" as const, confidence: null } : e,
+    );
+    expect(advise(added)).toMatchObject({ cost: { skill: "serve" }, toCheck: [] });
+
+    const hard: Row[] = [["team_a", "#12", "serve", "in_play"], ["team_b", "#3", "receive", "pass_1", unsure], ["team_a", "#7", "attack", "kill"]];
+    const served = advise(match(...times(8, hard)));
+    expect(served.worked!.unsure).toHaveLength(8);
+    expect(served.toCheck).toEqual([]);
+    expect(workedText(served.worked!).body.at(-1)).toBe("The AI was unsure about your serve or their pass in 8 of these plays.");
+  });
+
+  it("stores that a focus waits for a check", () => {
+    const events = match(...times(3, missedServe(unsure)), ...times(6, serveIn));
+    const lines = focusLines(events, computeMatchStats(events).rallies);
+    expect(lines.find((line) => line.key === "#12")).toMatchObject({
+      focus: null, waiting: true, skills: { serve: { attempts: 6, trouble: 0, left_out: 3, left_out_trouble: 3 } },
+    });
   });
 });

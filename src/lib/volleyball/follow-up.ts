@@ -4,11 +4,13 @@ import type { MatchStats, Skill, SkillCounts, TeamId } from "./types";
 
 export type Verdict = "better" | "same" | "worse" | "unclear";
 
+type Shares = Pick<SkillCounts, "attempts" | "trouble">;
+
 /**
  * Whether the share of trouble went down or up. The change has to be at least 10 points and larger than one standard
  * error, because small samples move on their own.
  */
-export function compareCounts(last: SkillCounts, now: SkillCounts): Verdict {
+function compareShares(last: Shares, now: Shares): Verdict {
   if (last.attempts < MIN_ATTEMPTS || now.attempts < MIN_ATTEMPTS) return "unclear";
   const change = now.trouble / now.attempts - last.trouble / last.attempts;
   const pooled = (now.trouble + last.trouble) / (now.attempts + last.attempts);
@@ -16,6 +18,16 @@ export function compareCounts(last: SkillCounts, now: SkillCounts): Verdict {
   // The small margin keeps a change of exactly 10 points on the right side of rounding.
   if (Math.abs(change) < MIN_CHANGE - 1e-9 || Math.abs(change) < error) return "same";
   return change < 0 ? "better" : "worse";
+}
+
+/** Uncertain contacts are left out. If counting them would change the answer, there is no clear answer. */
+export function compareCounts(last: SkillCounts, now: SkillCounts): Verdict {
+  const all = (counts: SkillCounts): Shares => ({
+    attempts: counts.attempts + counts.left_out,
+    trouble: counts.trouble + counts.left_out_trouble,
+  });
+  const verdict = compareShares(last, now);
+  return verdict === compareShares(all(last), all(now)) ? verdict : "unclear";
 }
 
 /** The focus of an earlier match, as the next report needs it. */
@@ -33,7 +45,7 @@ export interface FollowUp {
   verdict: Verdict;
 }
 
-const NO_ATTEMPTS: SkillCounts = { attempts: 0, trouble: 0, left_out: 0 };
+const NO_ATTEMPTS: SkillCounts = { attempts: 0, trouble: 0, left_out: 0, left_out_trouble: 0 };
 
 export function followUp(last: LastFocus, skills: Partial<Record<Skill, SkillCounts>>): FollowUp {
   const now = skills[last.skill] ?? NO_ATTEMPTS;
@@ -56,8 +68,8 @@ export interface FocusEntry {
   match_id: string;
   title: string | null;
   date: string;
-  /** Why there is no focus, or `ready` when the match had enough plays. */
-  state: "ready" | "too_few" | "no_player" | "not_found";
+  /** Why there is no focus, or `ready` when the match had enough plays. `waiting`: uncertain plays need a check first. */
+  state: "ready" | "waiting" | "too_few" | "no_player" | "not_found";
   skill: Skill | null;
   counts: SkillCounts | null;
   /** How the focus before this match went in it. */
@@ -104,7 +116,7 @@ export function focusHistory(matches: readonly FocusMatch[]): FocusEntry[] {
       match_id: match.id,
       title: match.title,
       date: dateOf(match),
-      state: line === null ? "no_player" : !line ? "not_found" : line.enough ? "ready" : "too_few",
+      state: line === null ? "no_player" : !line ? "not_found" : !line.enough ? "too_few" : line.waiting ? "waiting" : "ready",
       skill: focus?.skill ?? null,
       counts: focus?.counts ?? null,
       followUp: before && line ? followUp(before, line.skills) : null,

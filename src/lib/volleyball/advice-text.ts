@@ -1,4 +1,4 @@
-import type { CostFinding, Pattern } from "./advice";
+import type { CostFinding, Pattern, Rival } from "./advice";
 import type { FollowUp } from "./follow-up";
 import { MIN_ATTEMPTS, MIN_EVIDENCE } from "./limits";
 import type { CourtZone, Skill, SkillCounts } from "./types";
@@ -59,7 +59,7 @@ const ENDED_ON: Record<Skill, string> = {
   serve: "your missed serve",
   receive: "your pass",
   attack: "your attack",
-  dig: "that ball",
+  dig: "a ball you touched",
   block: "your blocking error",
   set: "your setting error",
   fault: "your fault",
@@ -109,7 +109,7 @@ function goodRate({ skill, total, attempts }: Pattern): string {
     case "attack":
       return `${of} attacks were kills`;
     case "dig":
-      return `${of} digs and free balls stayed in play`;
+      return `${of} digs stayed in play`;
     case "block":
       return `${of} blocks stopped or slowed the ball`;
     case "set":
@@ -132,7 +132,7 @@ export interface FindingText {
 }
 
 export function costText(cost: CostFinding): FindingText {
-  const { skill, points: count, ended, unsure, attempts, total } = cost;
+  const { skill, points: count, ended, wentOn, unsure, attempts, total } = cost;
   const body: string[] = [];
   if (cost.kind === "check") {
     body.push(
@@ -144,11 +144,7 @@ export function costText(cost: CostFinding): FindingText {
   if (ended === count) body.push(`${points(count)} your team lost ended on ${ENDED_ON[skill]}.`);
   else {
     body.push(`${capital(TROUBLE_ONE[skill])} came up in ${points(count)} your team lost.`);
-    body.push(
-      ended === 0
-        ? "Play went on after it each time, so other plays mattered too."
-        : `${ended} ended right there. In the other ${count - ended}, play went on, so other plays mattered too.`,
-    );
+    body.push(afterText(count, ended, wentOn));
   }
   if (skill === "receive") body.push("Weak means your setter had one option or none.");
   const zone = zoneText(cost);
@@ -158,9 +154,7 @@ export function costText(cost: CostFinding): FindingText {
     body.push(
       rival.unsure
         ? `${TROUBLE_TITLES[rival.skill]} may have come up in ${rival.points}, but the AI was unsure about those plays.`
-        : `${TROUBLE_TITLES[rival.skill]} came up in ${rival.points} lost points too${
-            rival.points > count ? ", but fewer of those ended on the play" : ""
-          }.`,
+        : `${TROUBLE_TITLES[rival.skill]} came up in ${rival.points} lost points too${whySecond(rival, cost)}.`,
     );
   }
   if (unsure.length > 0) {
@@ -171,13 +165,34 @@ export function costText(cost: CostFinding): FindingText {
   return { title: TROUBLE_TITLES[skill], body };
 }
 
+/** What is known about the rest of those rallies. */
+function afterText(count: number, ended: number, wentOn: number): string {
+  const unknown = count - ended - wentOn;
+  if (wentOn === count) return "Play went on after it each time, so other plays mattered too.";
+  if (unknown === count) return "The AI tagged nothing after it, so how those points ended is not clear.";
+  return [
+    ended > 0 && `${ended} ended right there.`,
+    wentOn > 0 && `In ${unknown > 0 ? wentOn : `the other ${wentOn}`}, play went on, so other plays mattered too.`,
+    unknown > 0 && `In the other ${unknown}, the AI tagged nothing after it.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Why a skill that came up more often is not the first one. */
+function whySecond(rival: Rival, cost: CostFinding): string {
+  if (rival.points <= cost.points) return "";
+  if (rival.ended < cost.ended) return ", but fewer of those ended on the play";
+  return rival.doubts > 0 ? ", but the AI was unsure about some of those plays" : "";
+}
+
 const contactsOf = (pattern: Pattern) => pattern.contacts.length;
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function workedText(worked: Pattern): FindingText {
-  const { skill, points: count, ended, special, unsure } = worked;
+  const { skill, points: count, special, unsure } = worked;
   const body = [
-    (skill === "attack" || (skill === "block" && ended === count))
+    skill === "attack" || (skill === "block" && special === worked.contacts.length)
       ? `You ended ${points(count)} with ${skill === "attack" ? "a kill" : "a stuff block"}.`
       : `${capital(GOOD_ONE[skill])} came up in ${points(count)} your team won.`,
   ];
@@ -185,8 +200,21 @@ export function workedText(worked: Pattern): FindingText {
   const zone = zoneText(worked);
   if (zone) body.push(zone);
   body.push(`Overall, ${goodRate(worked)}.`);
-  if (unsure.length > 0) body.push(`The AI was unsure about ${unsure.length} of these plays.`);
+  if (unsure.length > 0) {
+    body.push(`The AI was unsure about ${skill === "serve" ? "your serve or their pass in " : ""}${unsure.length} of these plays.`);
+  }
   return { title: GOOD_TITLES[skill], body };
+}
+
+/** Something that came up often enough to matter, but failed more often than it worked. */
+export function nearlyText(nearly: Pattern): FindingText {
+  return {
+    title: "Not a clear strength yet",
+    body: [
+      `${capital(GOOD_ONE[nearly.skill])} came up in ${points(nearly.points)} your team won.`,
+      `But only ${goodRate(nearly)}, which is too small a share to call it a strength.`,
+    ],
+  };
 }
 
 /** Said when nothing had enough plays behind it. */
@@ -215,7 +243,9 @@ export const VERDICT_TITLES = {
 
 /** "6 of your 12 serves missed". Works for zero attempts too. */
 export function countsText(skill: Skill, { attempts, trouble }: SkillCounts): string {
-  return attempts === 0 ? "no clear plays of this kind" : troubleRate(skill, trouble, attempts);
+  if (attempts === 0) return "no clear plays of this kind";
+  if (attempts === 1) return `only one clear play of this kind, and it ${trouble === 1 ? "went wrong" : "went fine"}`;
+  return troubleRate(skill, trouble, attempts);
 }
 
 export function followUpText({ last, now, verdict }: FollowUp): string[] {
@@ -223,8 +253,14 @@ export function followUpText({ last, now, verdict }: FollowUp): string[] {
     `Last time: ${countsText(last.skill, last.counts)}.`,
     `This match: ${countsText(last.skill, now)}.`,
   ];
-  if (verdict === "unclear") lines.push(`It takes at least ${MIN_ATTEMPTS} clear plays in both matches to compare them.`);
-  else if (verdict === "same") lines.push("The difference is too small to read anything into.");
+  if (verdict === "unclear") {
+    lines.push(
+      Math.min(last.counts.attempts, now.attempts) < MIN_ATTEMPTS
+        ? `It takes at least ${MIN_ATTEMPTS} clear plays in both matches to compare them.`
+        : "The plays the AI was unsure about could change the answer.",
+    );
+  }
+  if (verdict === "same") lines.push("The difference is too small to read anything into.");
   const leftOut = now.left_out + last.counts.left_out;
   if (leftOut > 0) lines.push(`${leftOut} uncertain ${leftOut === 1 ? "play is" : "plays are"} not counted here.`);
   return lines;

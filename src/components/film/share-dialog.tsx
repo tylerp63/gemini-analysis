@@ -94,7 +94,7 @@ export function ShareDialog({ open, onClose, links, onLinks }: ShareDialogProps)
       open={open}
       onClose={close}
       title="Share this report"
-      description="Anyone with the link can see the score, statistics, plays and notes. They cannot change anything, and they do not see your advice, which player you are or your account."
+      description="Anyone with the link can see the score, statistics, plays and notes. They cannot change anything, and your advice and your account are not shown."
     >
       {created ? (
         <div className="grid gap-2">

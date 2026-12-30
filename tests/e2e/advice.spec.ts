@@ -67,8 +67,12 @@ test("the sample gives advice, proof and a quick check without an account", asyn
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await expect(page.getByText("6 plays")).toBeVisible();
   await checkPage(page);
+  await page.getByRole("button", { name: "Show all plays" }).press("Enter");
+  await expect(page.getByRole("group", { name: "Filters" })).toBeFocused();
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "What to take from this match" })).toBeVisible();
+  await page.getByRole("button", { name: /^Watch these 6 plays: Weak passes/ }).click();
+  await page.getByRole("button", { name: "Back to advice" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "What to take from this match" })).toBeFocused();
 
   // With the keyboard only: reject the first play, then take that back.
   const reject = page.getByRole("button", { name: /^Not me/ });
@@ -77,24 +81,28 @@ test("the sample gives advice, proof and a quick check without an account", asyn
   await expect(panel(page)).toContainText("came up in 5 points your team lost");
   await expect(page.getByRole("button", { name: /^That was me/ }).first()).toBeFocused();
   await checkPage(page);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Quick check: was this you?" })).toBeFocused();
   await expect(panel(page)).toContainText("came up in 6 points your team lost");
 
   // A play that was really a good pass.
   await page.getByRole("button", { name: /^Fix/ }).first().click();
   await page.getByRole("dialog").getByLabel("Result").selectOption("pass_3");
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).press("Enter");
   await expect(panel(page)).toContainText("came up in 5 points your team lost");
+  await expect(page.getByRole("heading", { name: "Quick check: was this you?" })).toBeFocused();
   await page.getByText(/^Checked or changed by you/).click();
   await checkPage(page);
   await page.getByRole("button", { name: /^Undo: receive/ }).click();
   await expect(panel(page)).toContainText("came up in 6 points your team lost");
 
-  await page.getByRole("button", { name: "Change player" }).click();
+  await page.getByRole("button", { name: "Change player" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Which player are you?" })).toBeFocused();
   await page.getByRole("button", { name: "#7 OPP" }).click();
   await checkPage(page);
-  await page.getByRole("button", { name: "Show my advice" }).click();
+  await page.getByRole("button", { name: "Show my advice" }).press("Enter");
   await expect(panel(page)).toContainText("For #7 OPP");
+  await expect(page.getByRole("heading", { name: "What to take from this match" })).toBeFocused();
   // The earlier match in the sample was not this player's.
   await expect(panel(page)).not.toContainText("Your last focus");
 });
@@ -110,7 +118,7 @@ test("a player says who they are, checks plays and sees the follow-up in the nex
   await page.getByRole("radio", { name: /Pacific Coast/ }).check();
   await page.getByLabel("Your jersey number").fill("99");
   await page.getByRole("button", { name: "Show my advice" }).click();
-  await expect(page.getByRole("heading", { name: "No plays found for 99" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No plays found for 99" })).toBeFocused();
   await checkPage(page);
   await page.getByRole("button", { name: "#12 OH" }).click();
   await page.getByRole("button", { name: "Show my advice" }).click();

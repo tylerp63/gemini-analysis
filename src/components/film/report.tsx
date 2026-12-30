@@ -20,6 +20,7 @@ import { api } from "./api";
 import { CourtView } from "./court-view";
 import { DetailsDialog } from "./details-dialog";
 import { EventDialog, type EventDraft } from "./event-dialog";
+import { focusIfLost } from "./focus";
 import { HighlightsView, useHighlightPolling } from "./highlights-view";
 import { buildClips, type PlannedClip, reelStep } from "./model/clips";
 import { bodyOf, changedFields } from "./model/edits";
@@ -113,12 +114,18 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
   // --- Corrections -----------------------------------------------------------------------------------------
 
   const undone = useCallback(
-    async (undo: Undo) => {
+    async function run(undo: Undo): Promise<void> {
+      // The button that was pressed is gone.
+      focusIfLost("check-title", "advice-title");
       try {
         await undo();
         toast("Undone. The report is back as it was.");
       } catch (error) {
-        toast({ message: `Not undone. ${errorMessage(error)}`, tone: "danger" });
+        toast({
+          message: `Not undone. ${errorMessage(error)}`,
+          tone: "danger",
+          action: { label: "Try again", onClick: () => void run(undo) },
+        });
       }
     },
     [toast],
@@ -329,6 +336,7 @@ export function Report({ mode, match: initialMatch, events: initialEvents, video
     setFilter(NO_FILTER);
     openView("advice");
     window.scrollTo({ top: 0 });
+    focusIfLost("advice-title");
   }, [openView]);
 
   const context: ReportContextValue = {

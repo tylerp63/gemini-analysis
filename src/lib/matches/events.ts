@@ -149,8 +149,8 @@ async function clearOtherWinners(event: MatchEventRow): Promise<void> {
     const update = await db
       .from("match_events")
       .update({
+        // Not `edited_at`: nobody looked at this contact, so an uncertain one still has to be checked.
         point_winner: null,
-        edited_at: new Date().toISOString(),
         original: originalVersion(other),
       })
       .eq("id", other.id);
@@ -249,7 +249,8 @@ export async function restoreEvent(match: MatchRow, eventId: string): Promise<Ev
   // The contact may have been moved to another rally, so look at all of them.
   const others = (await fetchEvents(match.id)).filter((event) => event.id !== eventId);
   const changed = restoreContact([...others, target.data], eventId);
-  for (const event of changed) {
+  // The contact itself comes last. If a save before it fails, trying again finds everything still to do.
+  for (const event of changed.toReversed()) {
     const { id, match_id: _m, created_at: _c, source: _s, ...fields } = event;
     const { error } = await db.from("match_events").update(fields).eq("id", id).eq("match_id", match.id);
     if (error) throw error;

@@ -150,5 +150,5 @@ export const sampleLastFocus: LastFocus = {
   title: "An earlier sample match",
   date: "2026-12-05",
   skill: "serve",
-  counts: { attempts: 12, trouble: 6, left_out: 0 },
+  counts: { attempts: 12, trouble: 6, left_out: 0, left_out_trouble: 0 },
 };

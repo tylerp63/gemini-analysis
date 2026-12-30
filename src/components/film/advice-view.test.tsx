@@ -88,6 +88,29 @@ describe("AdviceView", () => {
     expect(document.activeElement).toBe(done);
   });
 
+  it("does not claim that plays were checked when an answer only took the pattern away", async () => {
+    let kept = 0;
+    const weak = new Set(["pass_1", "pass_0", "error"]);
+    const events = sampleSetReport.events.map((event) =>
+      event.player === "#12 OH" && event.action === "receive" && weak.has(event.result) && (kept += 1) > 3
+        ? { ...event, player: "#6 OH" }
+        : event,
+    );
+    show({ ...sampleSetReport, events });
+    screen.getAllByRole("button", { name: /^Not me/ })[0]!.focus();
+    click(/^Not me/);
+    const heading = await screen.findByRole("heading", { name: "Nothing left to check" });
+    expect(text()).not.toContain("All key plays checked");
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it("does not point at numbers when the AI read none", () => {
+    show({ ...sampleSetReport, events: sampleSetReport.events.map((event) => ({ ...event, player: null })) });
+    expect(text()).toContain("It could not read any number on this team");
+    click("See your team’s plays");
+    expect(window.location.search).toBe("?view=film");
+  });
+
   it("asks to check uncertain plays before it names a focus", async () => {
     const weak = new Set(["pass_1", "pass_0", "error"]);
     const unsure = (event: ReportEvent) =>
@@ -152,7 +175,7 @@ describe("AdviceView", () => {
   it("tells when there is not enough to compare with the last match", () => {
     const lastFocus: LastFocus = {
       match_id: MATCH_ID, title: "Semifinal", date: "2026-12-01", skill: "serve",
-      counts: { attempts: 5, trouble: 3, left_out: 0 },
+      counts: { attempts: 5, trouble: 3, left_out: 0, left_out_trouble: 0 },
     };
     show({ ...owner, extras: { ...owner.extras!, lastFocus } });
     expect(text()).toContain("Not enough to tell yet");

@@ -1129,6 +1129,25 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect(JSON.stringify(after)).not.toMatch(/edited_at|"original"|my_player|last_focus/);
     });
 
+    it("does not give away a number that was taken off, or contacts the owner added", async () => {
+      const { id } = await readyMatch();
+      const token = tokenOf((await share(id)).data.url);
+      const named = (await eventsOf(id)).find((event) => event.player && event.description.includes(event.player.split(" ")[0]!))!;
+      await call(eventRoute.PATCH, { params: { id, eventId: named.id }, method: "PATCH", body: { player: null } });
+      const added = await call(eventsRoute.POST, {
+        params: { id },
+        body: {
+          set_number: named.set_number, rally_number: named.rally_number, t: named.t, team: named.team,
+          player: named.player, action: "dig", result: "in_play",
+        },
+      });
+      expect(added.status).toBe(201);
+      const report = (await getSharedReport(token))!;
+      expect(report.events.find((event) => event.id === named.id)).toMatchObject({ player: null, description: "" });
+      expect(report.events.map((event) => event.seq)).toEqual(report.events.map((_, index) => index));
+      expect(new Set(report.events.map((event) => event.confidence))).toEqual(new Set([null]));
+    });
+
     it("needs a finished report", async () => {
       expect((await share(await createMatch())).code).toBe("INVALID_STATE");
     });
@@ -1199,7 +1218,7 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       expect(await lastFocus(third)).toMatchObject({
         match_id: second,
         skill: "receive",
-        counts: { attempts: 11, trouble: 6, left_out: 0 },
+        counts: { attempts: 11, trouble: 6, left_out: 0, left_out_trouble: 0 },
       });
       expect((await getTrends(user)).focus.map(({ match_id, state }) => [match_id, state])).toEqual([
         [first, "ready"],

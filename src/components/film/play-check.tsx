@@ -7,6 +7,7 @@ import { plural } from "@/lib/format";
 import {
   aiVersion,
   formatTimestamp,
+  isChecked,
   needsReview,
   type PlayerAdvice,
   playerKey,
@@ -14,6 +15,7 @@ import {
   type TeamId,
 } from "@/lib/volleyball";
 import { contactText } from "./contact-label";
+import { focusIfLost } from "./focus";
 import { isUnsaved } from "./model/edits";
 import { useReport } from "./report-context";
 
@@ -29,17 +31,24 @@ export function PlayCheck({ advice, me }: { advice: PlayerAdvice; me: { team: Te
   const waiting = advice.toCheck.flatMap((id) => byId.get(id) ?? []);
   const checked = useMemo(() => events.filter((event) => isCheckedPlayOf(event, me)), [events, me]);
   const heading = useRef<HTMLHeadingElement>(null);
-  const fixing = useRef<string | null>(null);
+  const answered = useRef(false);
 
-  // A corrected play has left the list, and the button that opened its form with it.
+  // An answer can take the whole list away, and a corrected play takes along the button that opened its form.
   useEffect(() => {
-    if (!fixing.current || advice.toCheck.includes(fixing.current)) return;
-    fixing.current = null;
-    if (document.activeElement === document.body) heading.current?.focus();
+    if (!answered.current) return;
+    answered.current = false;
+    focusIfLost("check-title", "advice-title");
   }, [advice.toCheck]);
 
   if (waiting.length === 0 && checked.length === 0) return null;
   const shown = waiting.slice(0, SHOWN);
+  const proven = advice.cost?.contacts.every((id) => isChecked(byId.get(id)!));
+  const [title, note] =
+    waiting.length > 0
+      ? ["Quick check: was this you?", "The AI can mix up players. Your answers change the advice right away."]
+      : proven
+        ? ["All key plays checked", "You looked at every play behind what came up most in lost points."]
+        : ["Nothing left to check", "Your answers are part of the advice and the stats."];
   const later = waiting.length - shown.length;
 
   /** The row is about to go away, so the focus moves to a neighbor first. */
@@ -51,22 +60,21 @@ export function PlayCheck({ advice, me }: { advice: PlayerAdvice; me: { team: Te
   return (
     <section aria-labelledby="check-title" className="min-w-0 border-t border-line pt-5 lg:border-t-0 lg:pt-0">
       <h2 ref={heading} id="check-title" tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-        {waiting.length > 0 ? "Quick check: was this you?" : "All key plays checked"}
+        {title}
       </h2>
-      <p className="mt-1 text-sm text-muted">
-        {waiting.length > 0
-          ? "The AI can mix up players. Your answers change the advice right away."
-          : "The advice now rests on plays you looked at."}
-      </p>
+      <p className="mt-1 text-sm text-muted">{note}</p>
       {shown.length > 0 && (
         <ul className="mt-3 border-t border-line">
           {shown.map((event, index) => (
             <WaitingRow
               key={event.id}
               event={event}
-              onLeave={() => leave(index)}
+              onLeave={() => {
+                answered.current = true;
+                leave(index);
+              }}
               onFix={() => {
-                fixing.current = event.id;
+                answered.current = true;
               }}
             />
           ))}

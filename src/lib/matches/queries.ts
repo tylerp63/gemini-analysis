@@ -29,6 +29,7 @@ import {
   type FocusMatch,
   focusOf,
   isOverruled,
+  needsReview,
   type LastFocus,
   type SeasonTrends,
   type SetSummary,
@@ -228,7 +229,7 @@ const STORED_FOCUS = "focus:stats->focus,engine:stats->engine_version";
 
 /** Reports saved before the advice existed, or under older rules, are counted again and saved once. */
 async function upToDate(match: StoredFocus): Promise<FocusMatch> {
-  if (match.engine === STATS_ENGINE_VERSION) return match;
+  if (match.engine === STATS_ENGINE_VERSION || !match.my_team || !match.my_player) return match;
   return { ...match, focus: (await recomputeStats(match.id)).focus };
 }
 
@@ -353,9 +354,18 @@ export async function getSharedReport(token: string): Promise<SharedReport | nul
     },
     // The page does not learn what a person changed, so claims that a correction overruled are left out here. It does not
     // say which contacts were checked either: the owner checks mostly their own plays, which would give their number away.
-    events: events.map((event) => {
-      const { match_id: _m, source: _s, original: _o, created_at: _c, deleted_at: _d, edited_at: _e, ...shared } = event;
-      return isOverruled(event, events) ? { ...shared, point_winner: null } : shared;
+    events: events.map((event, index) => {
+      const { match_id: _m, source: _s, original, created_at: _c, deleted_at: _d, edited_at: _e, ...shared } = event;
+      const renamed = original && (original.player ?? null) !== event.player;
+      return {
+        ...shared,
+        // An added contact has a high number and no confidence. Without these two lines it would stand out.
+        seq: index,
+        confidence: needsReview(event) ? event.confidence : null,
+        // The AI's note can still name the number that was taken off.
+        description: renamed && original.description === event.description ? "" : event.description,
+        point_winner: isOverruled(event, events) ? null : event.point_winner,
+      };
     }),
     stats: computeMatchStats(events),
     video,
@@ -384,7 +394,14 @@ export async function getTrends(userId: string): Promise<SeasonTrends & { focus:
   );
   const matches: FocusMatch[] = [];
   // One at a time: only reports from before the advice need work, and only once.
-  for (const row of rows) matches.push(await upToDate(row));
+  for (const row of rows) {
+    try {
+      matches.push(await upToDate(row));
+    } catch (error) {
+      // The numbers of the season do not need this, so one match must not take the page down.
+      logError("trends.focus", error, { match_id: row.id });
+    }
+  }
   const trends = aggregateTrends(
     rows.map(({ players, ...match }): TrendMatch => ({
       ...match,

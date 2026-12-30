@@ -189,8 +189,9 @@ export interface SkillCounts {
   attempts: number;
   /** How many of them went wrong. */
   trouble: number;
-  /** Uncertain contacts that are not in the two counts above. */
+  /** Uncertain contacts that are not in the two counts above, and how many of those went wrong. */
   left_out: number;
+  left_out_trouble: number;
 }
 
 /** What the next report needs to say whether a player's focus improved. */
@@ -202,6 +203,8 @@ export interface PlayerFocusLine {
   enough: boolean;
   /** The skill that cost the most, or null when nothing stood out. */
   focus: Skill | null;
+  /** There may be a focus once the owner has checked the uncertain plays. */
+  waiting: boolean;
   skills: Partial<Record<Skill, SkillCounts>>;
 }
 

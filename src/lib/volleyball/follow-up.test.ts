@@ -3,7 +3,9 @@ import { followUpText } from "./advice-text";
 import { compareCounts, focusHistory, type FocusMatch, followUp } from "./follow-up";
 import type { PlayerFocusLine, Skill, SkillCounts } from "./types";
 
-const counts = (trouble: number, attempts: number, left_out = 0): SkillCounts => ({ attempts, trouble, left_out });
+const counts = (trouble: number, attempts: number, left_out = 0, left_out_trouble = 0): SkillCounts => ({
+  attempts, trouble, left_out, left_out_trouble,
+});
 
 describe("compareCounts", () => {
   it.each([
@@ -22,10 +24,16 @@ describe("compareCounts", () => {
   ] as const)("%o then %o is %s", (last, now, verdict) => {
     expect(compareCounts(last, now)).toBe(verdict);
   });
+
+  it("gives no answer when the uncertain plays could change it", () => {
+    // Six misses the AI was unsure about made this the focus. Without them the player would seem to have got worse.
+    expect(compareCounts(counts(0, 10, 6, 6), counts(2, 10))).toBe("unclear");
+    expect(compareCounts(counts(6, 12, 1, 1), counts(1, 12, 1, 0))).toBe("better");
+  });
 });
 
 const line = (focus: Skill | null, skills: PlayerFocusLine["skills"], enough = true): PlayerFocusLine => ({
-  team: "team_a", key: "#12", enough, focus, skills,
+  team: "team_a", key: "#12", enough, waiting: false, focus, skills,
 });
 const match = (id: string, date: string | null, lines: PlayerFocusLine[] | null, extra: Partial<FocusMatch> = {}): FocusMatch => ({
   id, title: id, match_date: date, created_at: `2026-12-${id.padStart(2, "0")}T00:00:00Z`, is_simulated: false,
