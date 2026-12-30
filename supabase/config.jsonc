@@ -1,0 +1,76 @@
+{
+  // The local Supabase stack used for development and end-to-end tests. Start it with `npm run local:start`.
+  // Hosted projects are set up by hand; see docs/LAUNCH.md. Anything not listed keeps the CLI's default.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "set-point-film",
+
+  "api": {
+    "enabled": true,
+    "port": 54321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    "max_rows": 1000
+  },
+
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    "seed": { "enabled": false }
+  },
+
+  // Local emails are caught here and never sent. Open http://127.0.0.1:54324 to read them.
+  "local_smtp": { "enabled": true, "port": 54324 },
+
+  // Video is stored in R2 and jobs run on Modal, so none of these are needed.
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:3000",
+    // The callback carries a `next` parameter, so each address needs the wildcard.
+    "additional_redirect_urls": [
+      "http://localhost:3000/auth/callback**",
+      "http://localhost:3100/auth/callback**"
+    ],
+    "jwt_expiry": 3600,
+    "enable_refresh_token_rotation": true,
+    "refresh_token_reuse_interval": 10,
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "enable_manual_linking": false,
+
+    // High enough for repeated test runs. Hosted projects keep Supabase's own limits.
+    "rate_limit": {
+      "email_sent": 1000,
+      "token_refresh": 1000,
+      "sign_in_sign_ups": 1000,
+      "token_verifications": 1000
+    },
+
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "double_confirm_changes": true,
+      "max_frequency": "1s",
+      "otp_length": 6,
+      "otp_expiry": 3600,
+      // New accounts get the confirmation email and returning people get the magic link email.
+      "template": {
+        "confirmation": {
+          "subject": "Your Set Point Film code",
+          "content_path": "./supabase/templates/code.html"
+        },
+        "magic_link": {
+          "subject": "Your Set Point Film code",
+          "content_path": "./supabase/templates/code.html"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,616 @@
+{
+ "events": [
+  {
+   "id": "sample-01",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 0
+  },
+  {
+   "id": "sample-02",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 0
+  },
+  {
+   "id": "sample-03",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 0
+  },
+  {
+   "id": "sample-04",
+   "point_winner": "team_b",
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-05",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-06",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-07",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-08",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-09",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-10",
+   "point_winner": null,
+   "score_team_a": 0,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-11",
+   "point_winner": "team_a",
+   "score_team_a": 1,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-12",
+   "point_winner": "team_a",
+   "score_team_a": 2,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-13",
+   "point_winner": null,
+   "score_team_a": 2,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-14",
+   "point_winner": null,
+   "score_team_a": 2,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-15",
+   "point_winner": null,
+   "score_team_a": 2,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-16",
+   "point_winner": null,
+   "score_team_a": 2,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-17",
+   "point_winner": "team_a",
+   "score_team_a": 3,
+   "score_team_b": 1
+  },
+  {
+   "id": "sample-18",
+   "point_winner": "team_b",
+   "score_team_a": 3,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-19",
+   "point_winner": null,
+   "score_team_a": 3,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-20",
+   "point_winner": null,
+   "score_team_a": 3,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-21",
+   "point_winner": null,
+   "score_team_a": 3,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-22",
+   "point_winner": "team_a",
+   "score_team_a": 4,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-23",
+   "point_winner": null,
+   "score_team_a": 4,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-24",
+   "point_winner": null,
+   "score_team_a": 4,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-25",
+   "point_winner": null,
+   "score_team_a": 4,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-26",
+   "point_winner": "team_a",
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-27",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-28",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-29",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-30",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-31",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-32",
+   "point_winner": null,
+   "score_team_a": 5,
+   "score_team_b": 2
+  },
+  {
+   "id": "sample-33",
+   "point_winner": "team_b",
+   "score_team_a": 5,
+   "score_team_b": 3
+  }
+ ],
+ "rallies": [
+  {
+   "rally_number": 1,
+   "set_number": 1,
+   "start_timestamp": "00:01",
+   "start_seconds": 1,
+   "end_seconds": 4.3,
+   "serving_team": "team_a",
+   "point_winner": "team_b",
+   "is_sideout": true,
+   "touch_count": 4,
+   "score_team_a": 0,
+   "score_team_b": 1,
+   "terminal_play": "Sharp 31 quick kill into deep Zone 1 corner before block closes"
+  },
+  {
+   "rally_number": 2,
+   "set_number": 1,
+   "start_timestamp": "00:06",
+   "start_seconds": 6.2,
+   "end_seconds": 12,
+   "serving_team": "team_b",
+   "point_winner": "team_a",
+   "is_sideout": true,
+   "touch_count": 7,
+   "score_team_a": 1,
+   "score_team_b": 1,
+   "terminal_play": "Down-the-line opposite kill beats late block rotation"
+  },
+  {
+   "rally_number": 3,
+   "set_number": 1,
+   "start_timestamp": "00:14",
+   "start_seconds": 14.2,
+   "end_seconds": 14.2,
+   "serving_team": "team_a",
+   "point_winner": "team_a",
+   "is_sideout": false,
+   "touch_count": 1,
+   "score_team_a": 2,
+   "score_team_b": 1,
+   "terminal_play": "Short-drop tactical float clips tape and falls untouched in Zone 4/5 seam"
+  },
+  {
+   "rally_number": 4,
+   "set_number": 1,
+   "start_timestamp": "00:18",
+   "start_seconds": 18,
+   "end_seconds": 22.2,
+   "serving_team": "team_a",
+   "point_winner": "team_a",
+   "is_sideout": false,
+   "touch_count": 5,
+   "score_team_a": 3,
+   "score_team_b": 1,
+   "terminal_play": "#14 MB seals seam and roofs #8 straight down inside 3m line"
+  },
+  {
+   "rally_number": 5,
+   "set_number": 1,
+   "start_timestamp": "00:25",
+   "start_seconds": 25,
+   "end_seconds": 25,
+   "serving_team": "team_a",
+   "point_winner": "team_b",
+   "is_sideout": true,
+   "touch_count": 1,
+   "score_team_a": 3,
+   "score_team_b": 2,
+   "terminal_play": "Aggressive jump float drifts 30cm long past endline"
+  },
+  {
+   "rally_number": 6,
+   "set_number": 1,
+   "start_timestamp": "00:28",
+   "start_seconds": 28,
+   "end_seconds": 31.6,
+   "serving_team": "team_b",
+   "point_winner": "team_a",
+   "is_sideout": true,
+   "touch_count": 4,
+   "score_team_a": 4,
+   "score_team_b": 2,
+   "terminal_play": "Explosive back-row pipe kill splits split-block into deep Zone 6"
+  },
+  {
+   "rally_number": 7,
+   "set_number": 1,
+   "start_timestamp": "00:34",
+   "start_seconds": 34,
+   "end_seconds": 37.8,
+   "serving_team": "team_a",
+   "point_winner": "team_a",
+   "is_sideout": false,
+   "touch_count": 4,
+   "score_team_a": 5,
+   "score_team_b": 2,
+   "terminal_play": "Sharp line attempt misses wide of antenna without block touch"
+  },
+  {
+   "rally_number": 8,
+   "set_number": 1,
+   "start_timestamp": "00:40",
+   "start_seconds": 40,
+   "end_seconds": 45.9,
+   "serving_team": "team_a",
+   "point_winner": "team_b",
+   "is_sideout": true,
+   "touch_count": 7,
+   "score_team_a": 5,
+   "score_team_b": 3,
+   "terminal_play": "High-hands tool off outside blocker into deep left corner"
+  }
+ ],
+ "team_a": {
+  "team_id": "team_a",
+  "points_won": 5,
+  "earned_points": 4,
+  "unforced_errors_committed": 1,
+  "kills": 2,
+  "attack_errors": 0,
+  "blocked_attacks": 0,
+  "attack_attempts": 3,
+  "hitting_pct": 0.667,
+  "kill_pct": 66.7,
+  "aces": 1,
+  "service_errors": 1,
+  "serve_attempts": 6,
+  "ace_pct": 16.7,
+  "serve_in_pct": 83.3,
+  "receptions": 2,
+  "pass_3_count": 1,
+  "pass_2_count": 1,
+  "pass_1_count": 0,
+  "pass_0_count": 0,
+  "pass_rating": 2.5,
+  "assists": 2,
+  "stuff_blocks": 1,
+  "block_touches": 1,
+  "digs": 1,
+  "sideout_opportunities": 2,
+  "sideouts_won": 2,
+  "sideout_pct": 100,
+  "first_ball_sideouts": 1,
+  "break_points_won": 3,
+  "break_point_pct": 50,
+  "longest_run": 3,
+  "zone_attack_distribution": {
+   "1": 0,
+   "2": 1,
+   "3": 0,
+   "4": 1,
+   "5": 0,
+   "6": 1
+  },
+  "zone_target_distribution": {
+   "1": 1,
+   "2": 1,
+   "3": 0,
+   "4": 0,
+   "5": 5,
+   "6": 2
+  }
+ },
+ "team_b": {
+  "team_id": "team_b",
+  "points_won": 3,
+  "earned_points": 2,
+  "unforced_errors_committed": 1,
+  "kills": 2,
+  "attack_errors": 2,
+  "blocked_attacks": 1,
+  "attack_attempts": 4,
+  "hitting_pct": 0,
+  "kill_pct": 50,
+  "aces": 0,
+  "service_errors": 0,
+  "serve_attempts": 2,
+  "ace_pct": 0,
+  "serve_in_pct": 100,
+  "receptions": 4,
+  "pass_3_count": 2,
+  "pass_2_count": 1,
+  "pass_1_count": 1,
+  "pass_0_count": 0,
+  "pass_rating": 2.25,
+  "assists": 2,
+  "stuff_blocks": 0,
+  "block_touches": 0,
+  "digs": 1,
+  "sideout_opportunities": 6,
+  "sideouts_won": 3,
+  "sideout_pct": 50,
+  "first_ball_sideouts": 2,
+  "break_points_won": 0,
+  "break_point_pct": 0,
+  "longest_run": 1,
+  "zone_attack_distribution": {
+   "1": 0,
+   "2": 1,
+   "3": 1,
+   "4": 2,
+   "5": 0,
+   "6": 0
+  },
+  "zone_target_distribution": {
+   "1": 2,
+   "2": 1,
+   "3": 0,
+   "4": 1,
+   "5": 1,
+   "6": 1
+  }
+ },
+ "players": [
+  {
+   "player": "#12 OH",
+   "team": "team_a",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 1,
+   "hitting_pct": 0,
+   "aces": 1,
+   "service_errors": 1,
+   "serve_attempts": 3,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 1,
+   "pass_rating": 3,
+   "points_contributed": 1
+  },
+  {
+   "player": "#14 MB",
+   "team": "team_a",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 0,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 2,
+   "assists": 0,
+   "stuff_blocks": 1,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 1
+  },
+  {
+   "player": "#6 OH",
+   "team": "team_a",
+   "kills": 1,
+   "attack_errors": 0,
+   "attack_attempts": 1,
+   "hitting_pct": 1,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 1
+  },
+  {
+   "player": "#7 OPP",
+   "team": "team_a",
+   "kills": 1,
+   "attack_errors": 0,
+   "attack_attempts": 1,
+   "hitting_pct": 1,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 1,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 1
+  },
+  {
+   "player": "#2 L",
+   "team": "team_a",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 0,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 1,
+   "receptions": 1,
+   "pass_rating": 2,
+   "points_contributed": 0
+  },
+  {
+   "player": "#9 S",
+   "team": "team_a",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 0,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 1,
+   "assists": 2,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 0
+  },
+  {
+   "player": "#15 MB",
+   "team": "team_b",
+   "kills": 1,
+   "attack_errors": 0,
+   "attack_attempts": 1,
+   "hitting_pct": 1,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 1,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 1
+  },
+  {
+   "player": "#8 OH",
+   "team": "team_b",
+   "kills": 1,
+   "attack_errors": 1,
+   "attack_attempts": 2,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 1,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 1,
+   "pass_rating": 2,
+   "points_contributed": 1
+  },
+  {
+   "player": "#3 L",
+   "team": "team_b",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 0,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 1,
+   "receptions": 2,
+   "pass_rating": 3,
+   "points_contributed": 0
+  },
+  {
+   "player": "#11 S",
+   "team": "team_b",
+   "kills": 0,
+   "attack_errors": 0,
+   "attack_attempts": 0,
+   "hitting_pct": 0,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 2,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 0,
+   "pass_rating": 0,
+   "points_contributed": 0
+  },
+  {
+   "player": "#10 OPP",
+   "team": "team_b",
+   "kills": 0,
+   "attack_errors": 1,
+   "attack_attempts": 1,
+   "hitting_pct": -1,
+   "aces": 0,
+   "service_errors": 0,
+   "serve_attempts": 0,
+   "assists": 0,
+   "stuff_blocks": 0,
+   "block_touches": 0,
+   "digs": 0,
+   "receptions": 1,
+   "pass_rating": 1,
+   "points_contributed": 0
+  }
+ ]
+}

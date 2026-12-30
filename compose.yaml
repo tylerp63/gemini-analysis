@@ -1,0 +1,9 @@
+# A local S3 server in place of Cloudflare R2. Started by `npm run local:start` together with Supabase.
+name: set-point-film
+services:
+  storage:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data -volume.max=20 -master.volumeSizeLimitMB=256
+    ports: ["127.0.0.1:54330:8333"]
+    volumes:
+      - ./tests/local/storage.json:/etc/seaweedfs/s3.json:ro

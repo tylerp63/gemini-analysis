@@ -1,10 +1,38 @@
+# dependencies
 node_modules/
+
+# next
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
+
+# secrets
 .env*
-uploads/
-data/
+!.env.example
+
+# tests
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# supabase local
+supabase/.temp/
+supabase/.branches/
+
+# python worker
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+
+# local data
+uploads/
+data/
+*.log
 .DS_Store

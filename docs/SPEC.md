@@ -11,7 +11,8 @@ timeline, court map, tactical notes, and a film room synced to the video.
 Decisions made by the owner:
 
 - Name: **Set Point Film**. Domain planned: setpointfilm.com (not bought). Keep name, domain and support
-  email in `src/config/site.ts` only.
+  email in `src/config/site.ts` only. The email templates in `supabase/` and `docs/r2-cors.json` repeat it, because they are
+  pasted into other services.
 - Buyers are individual players. No team accounts, rosters or invites.
 - Stats are labeled **AI estimates**, show confidence, link to their video moment, and can be corrected
   or deleted. Corrections recompute all totals.
@@ -75,9 +76,12 @@ Web: `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PU
 `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAYER`,
 `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_EXTRA`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
 `R2_BUCKET`, `WORKER_URL`, `WORKER_SHARED_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` (optional),
-`EMAIL_FROM` (optional), `WORKER_MODE` (`modal` | `mock`), `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`.
+`EMAIL_FROM` (optional), `WORKER_MODE` (`modal` | `mock`), `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`, `ALLOW_LIVE_STRIPE`,
+`R2_ENDPOINT` (optional: a bucket with a jurisdiction, or a local S3 server).
 
 Worker: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-4-neon`), `R2_*` as above, `WORKER_SHARED_SECRET`.
+Optional tuning (`GEMINI_THINKING_LEVEL`, `GEMINI_FPS`, `GEMINI_HIGH_RESOLUTION`, `MAX_JOB_COST_USD`) is described in
+`worker/README.md`.
 
 `WORKER_MODE=mock` replays fixture events through the real callback route for local work and tests. It must
 throw at startup when `VERCEL_ENV=production`. The UI must label mock results as simulated.
@@ -101,7 +105,7 @@ Migrations in `supabase/migrations`. RLS on every table. `auth.users` cascades t
 - `matches`: `id`, `user_id`, `title`, `source_type` (`youtube`|`upload`), `youtube_video_id`,
   `source_key`, `playback_key`, `source_bytes`, `duration_seconds`, `window_start`, `window_end`,
   `status` (`draft`|`uploading`|`queued`|`processing`|`ready`|`failed`), `is_trial`, `is_simulated`,
-  `match_date` date, `team_a` jsonb, `team_b` jsonb, `my_team` (`team_a`|`team_b`) null, `my_player` null,
+  `rights_confirmed_at`, `match_date` date, `team_a` jsonb, `team_b` jsonb, `my_team` (`team_a`|`team_b`) null, `my_player` null,
   `tactical_summary` jsonb, `stats` jsonb, `stats_version` int, `video_expires_at`, `video_deleted_at`,
   timestamps. Team shape: `{name, short_code, jersey_color, initial_court_side}`.
 - `match_events`: `id` uuid, `match_id`, `set_number`, `rally_number`, `seq`, `t` numeric seconds, `team`,
@@ -115,10 +119,14 @@ Migrations in `supabase/migrations`. RLS on every table. `auth.users` cascades t
 - `share_links`: `id`, `match_id`, `user_id`, `token_hash` unique, `include_video` bool default false,
   `revoked_at`, `created_at`. Store only the SHA-256 of a 32-byte random token.
 - `rate_limits`: `key`, `window_start`, `count`.
+- `deleted_accounts`: `id`, `created_at`. Written by a trigger when a finished account is deleted. The daily clean-up
+  empties that user's storage folder and removes the row a day later, so an upload that was still running leaves
+  nothing behind.
 
 Access: users may `select` their own rows, and update only `profiles.display_name` and
 `profiles.email_reports`. All other writes go through server routes with the secret key, after an explicit
-ownership check. `token_hash`, `stripe_events` and `rate_limits` are never client-readable.
+ownership check. `token_hash`, `stripe_events`, `rate_limits` and `deleted_accounts` are never
+client-readable.
 
 Functions (`security definer`, fixed `search_path`, execute revoked from `anon` and `authenticated`):
 
@@ -130,12 +138,17 @@ Functions (`security definer`, fixed `search_path`, execute revoked from `anon` 
 - `complete_analysis(p_job, p_payload)`: replaces events, sets match ready. Idempotent; ignored once the
   job is terminal.
 - `grant_credits(p_user, p_kind, p_amount, p_expires, p_source_ref)`: idempotent on `source_ref`.
+- `revoke_grant(p_source_ref)`: removes the unspent credits of a refunded or disputed purchase.
+- `record_progress(p_job, p_stage, p_progress)` and `complete_highlight(...)`: used by the worker callback. Both ignore
+  a job that has ended.
 - `hit_rate_limit(p_key, p_limit, p_window_seconds)` returns boolean.
 
 ## HTTP contract
 
 JSON. Errors are `{error: {code, message}}` with a plain, user-safe message. Validate every body with zod.
-Mutations check the session with verified claims, ownership, and same origin. Schemas live in
+Mutations check the session with verified claims, ownership, and same origin. An account without a recorded age and
+accepted terms gets 403 `ONBOARDING_REQUIRED`. All codes are in `API_ERRORS`. A match that is being analyzed cannot be
+deleted. A user can have 5 unfinished uploads. Schemas live in
 `src/lib/contracts.ts` and are shared with the client.
 
 | Route | Purpose |
@@ -190,7 +203,8 @@ Callbacks:
   `match_events` field names, with `t` in seconds on the full video timeline.
   Highlight result: `{output_key}`.
 - `{"job_id", "type": "failed", "code", "message"}`. Codes: `VIDEO_UNAVAILABLE`, `VIDEO_INVALID`,
-  `NOT_VOLLEYBALL`, `WINDOW_INVALID`, `AI_UNAVAILABLE`, `INTERNAL`.
+  `NOT_VOLLEYBALL`, `WINDOW_INVALID`, `AI_UNAVAILABLE`, `INTERNAL`. The web app itself also sets `STALE` and
+  `DISPATCH_FAILED`.
 
 Vercel limits request bodies to 4.5 MB. Gzip or cap accordingly, and test with 2,000 events.
 
@@ -237,7 +251,7 @@ resolution. Neon list price: $3 per million input tokens, $15 per million output
 ## Retention and privacy
 
 - Uploaded video is deleted 90 days after analysis. Reports stay until the user deletes them. Show the date.
-- Abandoned uploads are removed after 24 hours. Jobs with no heartbeat for 30 minutes are failed and refunded
+- Abandoned uploads, and uploads whose analysis failed, are removed after 24 hours. Jobs with no heartbeat for 30 minutes are failed and refunded
   (checked in the daily cron and lazily on status reads).
 - Matches are private. Shared pages are `noindex`, show no owner details, and include uploaded video only if
   the owner turns that on. Revoked links stop working immediately.
@@ -250,7 +264,8 @@ resolution. Neon list price: $3 per million input tokens, $15 per million output
 ## Screens
 
 Marketing: `/`, `/pricing`, `/sample` (full interactive report, no login), `/terms`, `/privacy`,
-`/acceptable-use`. Auth: `/login`, `/signup`, `/auth/callback`. App: `/matches`, `/matches/new`,
+`/acceptable-use`. Auth: `/login`, `/signup`, `/welcome` (age and terms after a Google sign-in), `/not-eligible`,
+`/auth/confirm` (a button, so that mail scanners cannot use up a link), `/auth/callback`. App: `/matches`, `/matches/new`,
 `/matches/[id]` (report and film room), `/trends`, `/settings` (profile, billing, data, delete account).
 Public: `/s/[token]`.
 
@@ -268,20 +283,8 @@ No gradients, glows, glass effects, emoji icons, or decorative badges. Copy is s
 - `npm run check` runs lint, typecheck, unit tests and build. Worker: `ruff` and `pytest`.
 - Unit tests: stats engine (including the one-point rule), credits, webhook handlers, signatures, CSV, merge.
 - Database tests on real Postgres: RLS between two users, concurrent `reserve_match`, idempotent refunds.
+- Browser tests run against real local Supabase and S3 servers (`npm run local:start`), with traces off.
 - Playwright: marketing, signup age gate, trial analysis in mock mode to finished report, a correction that
   changes totals, share and revoke. Desktop and phone widths.
 - GitHub Actions runs all of it. CSP and security headers are set in `next.config.ts`.
 - Docs: `README.md` (setup), `docs/LAUNCH.md` (what the owner must do), `docs/OPERATIONS.md`.
-
-## File ownership during the parallel build
-
-| Owner | Paths |
-| --- | --- |
-| foundation | root config, `src/config`, `src/lib/{env,contracts,supabase,volleyball,http}`, `src/components/ui`, `src/app/layout.tsx`, `src/app/globals.css`, `src/proxy.ts`, `supabase/migrations`, `tests/db` |
-| billing | `src/lib/{billing,credits}`, `src/app/api/{billing,stripe,account}`, `src/app/(app)/settings`, `src/app/(marketing)/pricing` |
-| ingest | `src/lib/{r2,worker,matches,email}`, `src/app/api/{matches,worker,cron,highlights,share,health}` |
-| worker | `worker/` |
-| film | `src/components/film`, `src/app/(app)/matches/[id]`, `src/app/(marketing)/sample`, `src/app/s` |
-| shell | `src/app/(marketing)` except pricing and sample, `src/app/(auth)`, `src/app/auth`, `src/app/(app)` layout, `matches` list, `matches/new`, `trends` |
-
-Unit tests sit beside the code. Do not edit another owner's files; report the needed change instead.
