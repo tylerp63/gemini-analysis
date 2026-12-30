@@ -133,12 +133,12 @@ const ZONES = {
 };
 
 /** Attacks and serves that have both zones, ready to draw. skill: "attack" | "serve" | "all". */
-function shotsFor(session, { team = "all", skill = "attack", player = "", set = 0 } = {}) {
+function shotsFor(session, { team = "all", skill = "attack", player = "", set = 0, outcome = "" } = {}) {
   const seen = new Map();
   return (session.events || [])
     .filter((e) => (skill === "all" ? ["attack", "serve"].includes(e.action) : e.action === skill))
     .filter((e) => (team === "all" || e.team === team) && e.zone_from && e.zone_to)
-    .filter((e) => (!player || e.player === player) && (!set || e.set_number === set))
+    .filter((e) => (!player || e.player === player) && (!set || e.set_number === set) && (!outcome || outcomeOf(e) === outcome))
     .map((e) => {
       const other = e.team === "team_a" ? "team_b" : "team_a";
       const [fx, fy] = ZONES[e.team][e.zone_from];
@@ -180,9 +180,20 @@ function routesSvg(session, opts, code) {
   const lines = routes
     .map((r) => {
       const share = r.plays.length / most;
-      return `<g class="route ${r.team}" data-route="${r.key}" tabindex="0" role="button" aria-label="${escapeHtml(`Watch ${words(r)}`)}"><title>${escapeHtml(words(r))}</title>
+      let end = "";
+      if (opts.outcome === "scores") {
+        const len = Math.hypot(r.x2 - r.x1, r.y2 - r.y1) || 1;
+        const ux = (r.x2 - r.x1) / len;
+        const uy = (r.y2 - r.y1) / len;
+        end = `<path class="tip" d="M${r.x2 + ux * 9} ${r.y2 + uy * 9}L${r.x2 - ux * 9 - uy * 10} ${r.y2 - uy * 9 + ux * 10}L${r.x2 - ux * 9 + uy * 10} ${r.y2 - uy * 9 - ux * 10}Z"/>`;
+      } else if (opts.outcome === "play") {
+        end = `<circle class="ring" cx="${r.x2}" cy="${r.y2}" r="6"/>`;
+      } else if (opts.outcome === "error") {
+        end = `<path class="cross" d="M${r.x2 - 7} ${r.y2 - 7}l14 14m0 -14l-14 14"/>`;
+      }
+      return `<g class="route ${r.team} ${opts.outcome || ""}" data-route="${r.key}" tabindex="0" role="button" aria-label="${escapeHtml(`Watch ${words(r)}`)}"><title>${escapeHtml(words(r))}</title>
         <line class="hit" x1="${r.x1}" y1="${r.y1}" x2="${r.x2}" y2="${r.y2}"/>
-        <line class="path" x1="${r.x1}" y1="${r.y1}" x2="${r.x2}" y2="${r.y2}" stroke-width="${(1.5 + 12 * share).toFixed(1)}" opacity="${(0.18 + 0.62 * share * share).toFixed(2)}"/></g>`;
+        <line class="path" x1="${r.x1}" y1="${r.y1}" x2="${r.x2}" y2="${r.y2}" stroke-width="${(1.5 + 12 * share).toFixed(1)}" opacity="${(0.18 + 0.62 * share * share).toFixed(2)}"/>${end}</g>`;
     })
     .reverse()
     .join("");
@@ -206,7 +217,12 @@ function courtSvg(session, opts = {}) {
   const code = { team_a: session.team_a.short_code, team_b: session.team_b.short_code };
   const labels = Object.entries(ZONES)
     .flatMap(([, zones]) => Object.entries(zones))
-    .map(([z, [zx, zy]]) => `<text class="zone" x="${x + zx}" y="${y + zy + 34}">${z}</text>`)
+    .map(([z, [zx, zy]]) => {
+      // Tucked into each zone's outer corner, clear of where shots start and land.
+      const left = zx < w / 2;
+      const edge = left ? (zx === COL.back ? 0 : 240) : zx === w - COL.back ? w : w - 240;
+      return `<text class="zone" x="${x + edge + (left ? 18 : -18)}" y="${y + zy - 34}">${z}</text>`;
+    })
     .join("");
 
   const drawn = shotsFor(session, opts);
@@ -246,10 +262,9 @@ function courtSvg(session, opts = {}) {
     <rect class="front" x="${x + 240}" y="${y}" width="240" height="${h}"/>
     <path class="lines" d="M${x} ${y}h${w}v${h}h${-w}zM${x + 240} ${y}v${h}M${x + 480} ${y}v${h}"/>
     <path class="net" d="M${x + w / 2} ${y - 14}v${h + 28}"/>
-    ${labels}
     <text class="side" x="${x + 6}" y="${y - 10}">${escapeHtml(code.team_a)}</text>
     <text class="side end" x="${x + w - 6}" y="${y - 10}">${escapeHtml(code.team_b)}</text>
-    ${shots}`;
+    ${shots}${labels}`;
 }
 
 module.exports = {

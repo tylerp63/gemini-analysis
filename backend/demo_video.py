@@ -47,6 +47,27 @@ FAR_ZONES: dict[int, tuple[int, int]] = {
 }
 
 
+# Who stands where when nobody is playing the ball. Liberos wear white.
+NEAR_JERSEYS = {1: "9", 2: "7", 3: "14", 4: "12", 5: "6", 6: "2"}
+FAR_JERSEYS = {1: "10", 2: "21", 3: "11", 4: "8", 5: "3", 6: "15"}
+LIBEROS = {"team_a": "2", "team_b": "3"}
+
+
+def _jerseys(team: str, current: TaggedEvent | None) -> dict[int, str]:
+    """Jersey per zone, with the player on the ball in the zone they play it from.
+
+    The two players swap places, so a number never shows twice.
+    """
+    spots = dict(NEAR_JERSEYS if team == "team_a" else FAR_JERSEYS)
+    if current and current.team == team and current.player and current.zone_from:
+        number = current.player.split()[0].lstrip("#")
+        usual = next((z for z, n in spots.items() if n == number), None)
+        if usual is not None:
+            spots[usual] = spots[current.zone_from]
+        spots[current.zone_from] = number
+    return spots
+
+
 def _zone_xy(team: str, zone: int | None, is_target: bool, action: str) -> tuple[int, int]:
     z = zone if zone in (1, 2, 3, 4, 5, 6) else 6
     # For attacks, serves, stuff_blocks, and freeballs, zone_to is on the OPPONENT'S court!
@@ -125,28 +146,32 @@ def ensure_demo_video(output_path: Path) -> Path:
         rally_no = current_ev.rally_number if current_ev else 1
 
         # Draw 6 players per side with subtle dynamic drift toward active ball contact
+        jerseys = _jerseys("team_a", current_ev)
         for z, (px, py) in NEAR_ZONES.items():
             jx, jy = px, py
+            j_num = jerseys[z]
+            libero = j_num == LIBEROS["team_a"]
             is_active_player = bool(current_ev and current_ev.team == "team_a" and current_ev.zone_from == z and (t - current_ev.timestamp_seconds) < 1.3)
             radius = 15 if is_active_player else 12
-            fill_col = (20, 184, 166) if z != 6 else (241, 245, 249)
-            text_col = (15, 23, 42) if z == 6 else (255, 255, 255)
+            fill_col = (241, 245, 249) if libero else (0, 140, 132)
+            text_col = (15, 23, 42) if libero else (255, 255, 255)
             if is_active_player:
                 draw.ellipse([jx - 21, jy - 21, jx + 21, jy + 21], outline=(94, 234, 212), width=3)
             draw.ellipse([jx - radius, jy - radius, jx + radius, jy + radius], fill=fill_col, outline=(15, 23, 42), width=2)
-            j_num = {1: "9", 2: "7", 3: "14", 4: "12", 5: "6", 6: "2"}[z]
             draw.text((jx - (7 if len(j_num) > 1 else 4), jy - 7), j_num, fill=text_col, font=font_sm)
 
+        jerseys = _jerseys("team_b", current_ev)
         for z, (px, py) in FAR_ZONES.items():
             jx, jy = px, py
+            j_num = jerseys[z]
+            libero = j_num == LIBEROS["team_b"]
             is_active_player = bool(current_ev and current_ev.team == "team_b" and current_ev.zone_from == z and (t - current_ev.timestamp_seconds) < 1.3)
             radius = 15 if is_active_player else 12
-            fill_col = (225, 29, 72) if z != 5 else (241, 245, 249)
-            text_col = (15, 23, 42) if z == 5 else (255, 255, 255)
+            fill_col = (241, 245, 249) if libero else (176, 20, 69)
+            text_col = (15, 23, 42) if libero else (255, 255, 255)
             if is_active_player:
                 draw.ellipse([jx - 21, jy - 21, jx + 21, jy + 21], outline=(253, 164, 175), width=3)
             draw.ellipse([jx - radius, jy - radius, jx + radius, jy + radius], fill=fill_col, outline=(15, 23, 42), width=2)
-            j_num = {1: "10", 2: "10", 3: "11", 4: "8", 5: "3", 6: "15"}[z]
             draw.text((jx - (7 if len(j_num) > 1 else 4), jy - 7), j_num, fill=text_col, font=font_sm)
 
         # Animate volleyball trajectory for active contact

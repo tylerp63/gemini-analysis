@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const sample = getDemoSession();
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 const TEAMS = ["team_a", "team_b"];
+// Open on the first kill, which is also the poster frame.
+const HERO_START = 4.6;
 
 const KEY = `<div class="key">
   <span><svg viewBox="0 0 34 14" aria-hidden="true"><path d="M1 7h20" style="stroke-width:3.5"/><path class="solid" d="M32 7 21 2v10z"/></svg>Scored</span>
@@ -82,16 +84,16 @@ function initHero() {
 
   const players = (team) => sample.player_stats.filter((p) => p.team === team);
   const cells = (l, points) =>
-    [points, l.kills, l.attack_errors, l.attack_attempts, formatHitting(l.hitting_pct, l.attack_attempts), l.assists, l.aces, l.digs, l.stuff_blocks]
+    [points, l.kills, l.attack_errors, l.attack_attempts, formatHitting(l.hitting_pct, l.attack_attempts), l.assists, l.aces, l.receptions ? l.pass_rating.toFixed(2) : "–", l.digs, l.stuff_blocks]
       .map((v) => `<td class="num">${v}</td>`)
       .join("");
   $("pane-stats").innerHTML = `<table><thead><tr><th scope="col">Player</th>${[
-    ["PTS", "Points"], ["K", "Kills"], ["E", "Attack errors"], ["TA", "Attack attempts"], ["HIT", "Hitting percentage"], ["AST", "Assists"], ["SA", "Aces"], ["DIG", "Digs"], ["BLK", "Stuff blocks"],
+    ["PTS", "Points"], ["K", "Kills"], ["E", "Attack errors"], ["TA", "Attack attempts"], ["HIT", "Hitting percentage"], ["AST", "Assists"], ["SA", "Aces"], ["PASS", "Pass rating, out of 3"], ["DIG", "Digs"], ["BLK", "Stuff blocks"],
   ].map(([s, l]) => `<th scope="col"><abbr title="${l}" style="text-decoration:none">${s}</abbr></th>`).join("")}</tr></thead><tbody>${TEAMS.map(
     (t) =>
       `<tr class="total"><th scope="row"><i class="dot ${t}"></i> ${escapeHtml(sample[t].name)}</th>${cells(sample[`stats_${t}`], sample[`stats_${t}`].earned_points)}</tr>` +
       players(t).map((p) => `<tr><th scope="row">${escapeHtml(p.player)}</th>${cells(p, p.points_contributed)}</tr>`).join("")
-  ).join("")}</tbody></table>`;
+  ).join("")}</tbody></table><p class="num">Sideout: ${TEAMS.map((t) => `${escapeHtml(sample[t].short_code)} ${Math.round(sample[`stats_${t}`].sideout_pct)}%`).join(", ")}</p>`;
   $("pane-map").innerHTML = `<svg class="court" viewBox="0 0 840 420" role="img" aria-label="Every attack in the sample match, by zone">${courtSvg(sample, { skill: "attack", interactive: false })}</svg>${KEY}`;
 
   const tabs = [...document.querySelectorAll(".views [role=tab]")];
@@ -123,6 +125,7 @@ function initHero() {
     else if (!userPaused && !calm.matches) video.play().catch(() => {});
   }, { threshold: 0.35 }).observe(video);
 
+  video.currentTime = HERO_START;
   drawRally(1);
   setToggle();
 }
@@ -161,7 +164,8 @@ function initNumbers() {
   function cue(i, play) {
     index = i;
     const ev = plays[i];
-    video.currentTime = Math.max(0, ev.timestamp_seconds - 1);
+    // Playing starts on the approach; at rest, show the contact itself.
+    video.currentTime = Math.max(0, ev.timestamp_seconds + (play ? -1 : 0.45));
     stopAt = ev.timestamp_seconds + 1.1;
     [...list.querySelectorAll("button")].forEach((b, n) => (n === i ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
     if (play) video.play().catch(() => {});
@@ -229,6 +233,33 @@ function initCorrection() {
   render("error");
 }
 
+/* Link fields: say what is missing next to the field */
+function initLinkForms() {
+  for (const form of document.querySelectorAll(".link-form")) {
+    const input = form.querySelector("input");
+    const error = $(input.getAttribute("aria-describedby"));
+    const say = (message) => {
+      error.textContent = message;
+      error.hidden = !message;
+      if (message) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    };
+    form.addEventListener("submit", (e) => {
+      const url = input.value.trim();
+      const ok = /^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(url);
+      if (ok) {
+        if (!/^https?:/i.test(url)) input.value = `https://${url}`;
+        return;
+      }
+      e.preventDefault();
+      say(url ? "That is not a YouTube link. Paste one from youtube.com or youtu.be." : "Paste your match’s YouTube link first.");
+      input.focus();
+    });
+    input.addEventListener("input", () => say(""));
+  }
+}
+
+initLinkForms();
 initHero();
 initNumbers();
 initCorrection();

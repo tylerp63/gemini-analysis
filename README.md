@@ -40,7 +40,7 @@ npm start
 
 `npm run build` bundles `src/` into `frontend/app.js` and `frontend/landing.js`; both are committed, so rebuild after changing `src/`. Run the JavaScript tests with `npm test`.
 
-The FastAPI backend in `backend/` serves the same pages and needs `fastapi`, `uvicorn`, `google-genai`, `python-multipart`, `av`, `numpy` and `pillow`:
+The FastAPI backend in `backend/` serves the same pages and needs `fastapi`, `uvicorn`, `google-genai`, `python-multipart`, `av` and `pillow`:
 
 ```bash
 uvicorn backend.app:app --host 0.0.0.0 --port 8000

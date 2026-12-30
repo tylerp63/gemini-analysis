@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T09:00:00Z",
+  "title": "Design System: Setpoint Film",
+  "extensions": {
+    "colorMeta": {
+      "signal-orange": {
+        "role": "primary",
+        "displayName": "Signal Orange",
+        "canonical": "#d2450c",
+        "tonalRamp": [
+          "#401b0d",
+          "#7d2907",
+          "#b73c0a",
+          "#ec4e0e",
+          "#f47643",
+          "#f79d78",
+          "#fbc7b2",
+          "#fbefea"
+        ]
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Navy",
+        "canonical": "#0f1a30",
+        "tonalRamp": [
+          "#172135",
+          "#203765",
+          "#2e5094",
+          "#3c67be",
+          "#678ad0",
+          "#92abdd",
+          "#c1cfec",
+          "#edf1f7"
+        ]
+      },
+      "first-team-teal": {
+        "role": "secondary",
+        "displayName": "First Team Teal",
+        "canonical": "#008c84",
+        "tonalRamp": [
+          "#0a4340",
+          "#00857d",
+          "#00c2b7",
+          "#00faec",
+          "#38fff4",
+          "#70fff7",
+          "#adfffa",
+          "#e9fcfb"
+        ]
+      },
+      "second-team-crimson": {
+        "role": "secondary",
+        "displayName": "Second Team Crimson",
+        "canonical": "#b01445",
+        "tonalRamp": [
+          "#3d0f1e",
+          "#770e2f",
+          "#ae1444",
+          "#e01958",
+          "#eb4c7e",
+          "#f07fa2",
+          "#f7b6ca",
+          "#faebef"
+        ]
+      },
+      "ground-cool": {
+        "role": "neutral",
+        "displayName": "Cool Ground",
+        "canonical": "#f5f7fa",
+        "tonalRamp": [
+          "#1d2430",
+          "#2c3e58",
+          "#415a81",
+          "#5375a7",
+          "#7a95bd",
+          "#a0b3cf",
+          "#c9d3e4",
+          "#eff2f5"
+        ]
+      },
+      "ink-body": {
+        "role": "neutral",
+        "displayName": "Body Ink",
+        "canonical": "#3f4b62",
+        "tonalRamp": [
+          "#20242c",
+          "#343e51",
+          "#4c5a76",
+          "#627498",
+          "#8695b1",
+          "#a8b3c7",
+          "#cdd3df",
+          "#f0f2f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Front page headline only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Front page sections."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Film room view titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Front page text."
+      },
+      "body-app": {
+        "displayName": "App body",
+        "purpose": "Film room text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Column heads, rally heads, chart keys."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pop",
+        "value": "0 2px 4px rgb(15 26 48 / 0.06), 0 16px 40px -12px rgb(15 26 48 / 0.28)",
+        "purpose": "Product frame and menus."
+      },
+      {
+        "name": "sheet",
+        "value": "0 24px 80px -16px rgb(15 26 48 / 0.55)",
+        "purpose": "Dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "State changes, 150 to 280ms."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "600px"
+      },
+      {
+        "name": "stacked",
+        "value": "900px"
+      },
+      {
+        "name": "compact",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in view.",
+      "html": "<button class=\"ds-primary\">Analyze a match</button>",
+      "css": ".ds-primary{font: 600 15px/1 Inter, system-ui, sans-serif;height:40px;padding:0 16px;border:1px solid #d2450c;border-radius:8px;background:#d2450c;color:#fff;cursor:pointer}.ds-primary:hover{background:#ad3706}.ds-primary:active{background:#932e04}.ds-primary:focus-visible{outline:2.5px solid #d2450c;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Everything beside the main action.",
+      "html": "<button class=\"ds-secondary\">Tag a contact</button>",
+      "css": ".ds-secondary{font: 600 15px/1 Inter, system-ui, sans-serif;height:40px;padding:0 16px;border:1px solid #c4ccd9;border-radius:8px;background:#fff;color:#0f1a30;cursor:pointer}.ds-secondary:hover{background:#f5f7fa;border-color:#808ca0}.ds-secondary:active{background:#e9edf3}.ds-secondary:focus-visible{outline:2.5px solid #d2450c;outline-offset:2px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Links, times, names.",
+      "html": "<input class=\"ds-input\" placeholder=\"Paste a YouTube match link\" />",
+      "css": ".ds-input{height:40px;width:280px;padding:0 12px;border:1px solid #808ca0;border-radius:8px;font:400 15px Inter,system-ui,sans-serif;color:#0f1a30}.ds-input:hover{border-color:#5a6579}.ds-input:focus-visible{outline:none;border-color:#d2450c;box-shadow:0 0 0 3px #ffd2bb}"
+    },
+    {
+      "name": "Score Tiles",
+      "kind": "custom",
+      "refersTo": "score-tile",
+      "description": "The score at this point in the film.",
+      "html": "<span class=\"ds-score\"><b>4</b><b>2</b></span>",
+      "css": ".ds-score{display:inline-flex;gap:4px}.ds-score b{min-width:44px;padding:4px 6px;border-radius:5px;background:#0f1a30;color:#fff;font:700 24px/1.2 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center}"
+    },
+    {
+      "name": "Stat Button",
+      "kind": "custom",
+      "description": "A number that opens the plays behind it.",
+      "html": "<button class=\"ds-stat\">.667</button>",
+      "css": ".ds-stat{min-height:34px;padding:0 8px;border:0;border-radius:4px;background:none;color:#0f1a30;font:400 15px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-color:#c4ccd9;text-underline-offset:.3em;cursor:pointer}.ds-stat:hover{background:#e9edf3}.ds-stat:active{background:#d2450c;color:#fff}.ds-stat:focus-visible{outline:2.5px solid #d2450c;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Assistant Coach's Laptop",
+    "overview": "A clean, white sports-software page. It should feel familiar to anyone who has used a big film tool, and be better finished than they expect. The film is the brightest, busiest thing on any screen, so everything around it stays flat, quiet and exactly aligned.\n\nQuality comes from working parts, not decoration. The front page runs the real product on a sample match. The film room keeps the video on screen in every view, because every number in it leads back to a play.",
+    "keyCharacteristics": [
+      "White and cool grey surfaces, navy ink and bars, one orange for action.",
+      "Two team colors that mean a team and nothing else.",
+      "Tabular figures everywhere a number appears.",
+      "Hairlines and spacing divide content; boxes are for things that are objects."
+    ],
+    "rules": [
+      {
+        "name": "The Team Color Rule",
+        "body": "Teal and crimson always mean a team. Never use them for success, failure or decoration. Win or lose is shown by shape: arrow scored, ring stayed in play, cross was an error.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Rule",
+        "body": "Text is ink, never team color. A colored dot beside a name carries the team.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every score, clock and stat uses tabular figures. Hitting percentage is written the way coaches write it: .667, −1.000, or a dash with no attempts.",
+        "section": "typography"
+      },
+      {
+        "name": "The Film Stays Rule",
+        "body": "No view, editor or filter may take the film off screen.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do make every number that has film behind it open that film.",
+      "Do keep one orange primary action in view at a time.",
+      "Do put a table beside every chart with the same information.",
+      "Do say what happened and what to do next in every error message."
+    ],
+    "donts": [
+      "Don't claim customers, accuracy, speed or price that the product cannot show.",
+      "Don't add small labels above headings.",
+      "Don't animate for decoration. Motion marks a change of state and takes 150 to 280ms.",
+      "Don't open the contact editor as a dialog over the film."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "7e90c5a2df2be1f83033fbe7e81be44fc8863f42f7ec33031823beb7e56df3ab"
+  }
+}

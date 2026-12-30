@@ -37,12 +37,14 @@
       <div class="hero-copy">
         <h1>Volleyball film and stats in one place</h1>
         <p class="lede">Paste a match link. Get every contact tagged and a full box score for both teams, with each number linked to its plays.</p>
-        <form class="link-form" action="/film" method="get">
+        <form novalidate class="link-form" action="/film" method="get">
           <label class="sr-only" for="hero-url">YouTube match link</label>
-          <input class="input" id="hero-url" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
+          <input class="input" id="hero-url" aria-describedby="hero-error" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
           <button class="btn primary" type="submit">Analyze a match</button>
         </form>
-        <p class="alt">Have a file instead? <a href="/film?upload=1">Upload the video</a>. Or <a href="/film">open the sample match</a>, no account needed.</p>
+        <p class="link-error" id="hero-error" role="alert" hidden></p>
+        <p class="alt">Have a file instead? <a href="/film?upload=1">Upload the video</a>.</p>
+        <p class="needs">Analyzing takes a Google sign-in and a Gemini API key (<a href="#questions">what you need</a>). The <a href="/film">sample match</a> needs neither.</p>
       </div>
 
       <div class="product" aria-label="Setpoint Film running on the sample match">
@@ -70,7 +72,7 @@
 
       <div class="views" role="tablist" aria-label="What the product shows">
         <button role="tab" id="view-film" aria-selected="true" data-view="film"><b>Tag every contact</b><span>Serves, passes, sets, attacks, blocks and digs, in order, with the player and the zone.</span></button>
-        <button role="tab" id="view-stats" aria-selected="false" tabindex="-1" data-view="stats"><b>Box scores</b><span>Hitting, passing, serving and sideout for both teams and every player.</span></button>
+        <button role="tab" id="view-stats" aria-selected="false" tabindex="-1" data-view="stats"><b>Box scores</b><span>Hitting, passing and serving for every player, sideout for both teams.</span></button>
         <button role="tab" id="view-map" aria-selected="false" tabindex="-1" data-view="map"><b>Shot map</b><span>Where each attack started, where it landed and how it ended.</span></button>
       </div>
       <p class="sample-note">Shown here: our sample match, 8 rallies between two made-up clubs.</p>
@@ -90,7 +92,7 @@
           </table>
         </div>
         <div class="clip">
-          <video id="clip-video" src="/static/demo_match.mp4" poster="/static/demo_poster.jpg" muted playsinline preload="metadata" aria-label="Film for the selected number"></video>
+          <video id="clip-video" src="/static/demo_match.mp4" muted playsinline preload="metadata" aria-label="Film for the selected number"></video>
           <div class="clip-list">
             <p id="clip-title" aria-live="polite"></p>
             <ol id="clip-plays"></ol>
@@ -144,7 +146,7 @@
         <details open><summary>What do I need?</summary><p>A Google account to sign in, and a match video. New matches also need a paid-tier Gemini API key. If this site does not already have one set up, you can enter your own, and it is kept only for your browser session.</p></details>
         <details><summary>Which videos work best?</summary><p>One where you can see the whole court and read the jersey numbers. If a number is not readable, the contact is still tagged to the team and you can add the player yourself.</p></details>
         <details><summary>Does it cover both teams?</summary><p>Yes. Your team and your opponent get the same box score, shot map and list of strengths.</p></details>
-        <details><summary>Where are my matches kept?</summary><p>Analyzed and edited matches are saved to your own library under your Google account. You can delete a match at any time.</p></details>
+        <details><summary>Where are my matches kept?</summary><p>The tagged contacts, stats and notes are saved to your own library under your Google account, and you can delete them at any time. YouTube matches keep playing from YouTube. An uploaded video is only held for a while, so keep your original file.</p></details>
         <details><summary>Can I try it without signing in?</summary><p>Yes. The sample match is open to anyone, with every view working. Signing in is only needed to analyze a match or save a change.</p></details>
       </div>
     </section>
@@ -152,12 +154,13 @@
     <section class="close">
       <div class="wrap">
         <h2>Start with your last match</h2>
-        <form class="link-form" action="/film" method="get">
+        <form novalidate class="link-form" action="/film" method="get">
           <label class="sr-only" for="close-url">YouTube match link</label>
-          <input class="input" id="close-url" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
+          <input class="input" id="close-url" aria-describedby="close-error" name="analyze" type="url" inputmode="url" required placeholder="Paste a YouTube match link" autocomplete="off" />
           <button class="btn primary" type="submit">Analyze a match</button>
         </form>
-        <p class="alt"><a href="/film?upload=1">Upload the video</a> or <a href="/film">open the sample match</a></p>
+        <p class="link-error" id="close-error" role="alert" hidden></p>
+        <p class="alt"><a href="/film?upload=1">Upload the video</a> or <a href="/film">open the sample match</a>. Analyzing takes a Google sign-in and a Gemini API key.</p>
       </div>
     </section>
   </main>

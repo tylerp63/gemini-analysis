@@ -22,7 +22,12 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 .link-form { display: flex; gap: 0.5rem; margin-top: 2rem; }
 .link-form .input, .link-form .btn { min-height: 52px; font-size: 1rem; }
 .link-form .btn { padding-inline: 1.375rem; }
+.link-error { margin-top: 0.625rem; font-size: 0.9375rem; font-weight: 550; color: var(--danger); }
+.close .link-error { color: #ffc4a6; }
 .alt { margin-top: 1rem; font-size: 0.9375rem; color: var(--ink-2); }
+.needs { margin-top: 0.375rem; font-size: 0.875rem; color: var(--ink-3); }
+.needs a { color: var(--ink-2); }
+.needs a:hover { color: var(--brand); }
 .alt a { font-weight: 600; color: var(--ink); }
 .alt a:hover { color: var(--brand); }
 
@@ -43,7 +48,9 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 @keyframes pane { from { clip-path: inset(0 0 14% 0); opacity: 0.4; } }
 #pane-map { display: grid; align-content: center; gap: 0.75rem; padding: 1rem 1.25rem; }
 #pane-map .court { max-height: 100%; }
-#pane-stats table { width: 100%; height: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+#pane-stats:not([hidden]) { display: flex; flex-direction: column; }
+#pane-stats p { padding: 0.4375rem 1rem; border-top: 1px solid var(--line-strong); font-size: 0.8125rem; color: var(--ink-2); }
+#pane-stats table { width: 100%; flex: 1; border-collapse: collapse; font-size: 0.8125rem; }
 #pane-stats th, #pane-stats td { padding: 0 0.5rem; text-align: right; border-bottom: 1px solid var(--line); font-weight: 450; }
 #pane-stats thead th { color: var(--ink-3); font-weight: 600; }
 #pane-stats th:first-child { text-align: left; padding-left: 1rem; }
@@ -117,13 +124,14 @@ h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight
 .effect div + div { border-top: 1px solid #33415f; }
 .effect dt { color: var(--on-navy-2); font-size: 0.9375rem; }
 .effect dd { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; }
-.effect .changed dd { animation: roll 0.42s var(--ease); }
+.effect .changed dd { animation: roll 0.28s var(--ease); }
 @keyframes roll { from { clip-path: inset(0 0 100% 0); transform: translateY(0.5em); } }
 
 .counted { padding-top: 0; }
 .counted dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 3.5rem; margin-top: 2rem; }
 .counted dl div { padding: 1.25rem 0 1.5rem; border-top: 1px solid var(--line-strong); }
 .counted dt { font-weight: 650; }
+.counted dd, .how li p, .qa p { text-wrap: pretty; }
 .counted dd { margin-top: 0.25rem; color: var(--ink-2); font-size: 0.9375rem; }
 
 .how ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5rem; margin-top: 2.75rem; counter-reset: step; }

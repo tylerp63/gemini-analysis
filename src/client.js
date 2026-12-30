@@ -679,7 +679,7 @@ function renderBoxScore() {
       .filter((p) => p.team === team)
       .sort((a, b) => (sortCol.read(b, false) ?? -Infinity) - (sortCol.read(a, false) ?? -Infinity));
     return `<tbody>
-      <tr class="total"><th scope="row"><i class="dot ${team}"></i>${escapeHtml(s[team].name)}</th>${line(team, null, s[`stats_${team}`], true)}</tr>
+      <tr class="total"><th scope="row"><i class="dot ${team}"></i><span class="full">${escapeHtml(s[team].name)}</span><span class="code">${escapeHtml(s[team].short_code)}</span></th>${line(team, null, s[`stats_${team}`], true)}</tr>
       ${players.map((p) => `<tr><th scope="row">${escapeHtml(p.player)}</th>${line(team, p.player, p, false)}</tr>`).join("")}
     </tbody>`;
   }).join("");
@@ -705,12 +705,14 @@ function renderComparison() {
     rate("pass_rating", "Pass rating, out of 3", (t) => (t.receptions ? t.pass_rating : null), 3, (v) => v.toFixed(2)),
     rate("sideouts", "Sideout percentage", (t) => (t.sideout_opportunities ? t.sideout_pct : null), 100, pct),
     count("break_points", "break_points_won", "Points won on serve"),
+    { name: "Longest run of points", a: a.longest_run, b: b.longest_run },
     count("stuff_blocks", "stuff_blocks", "Stuff blocks"),
     count("digs", "digs", "Digs"),
     count("unforced_errors", "unforced_errors_committed", "Unforced errors"),
   ];
   const cell = (r, team) => {
     const v = team === "team_a" ? r.a : r.b;
+    if (!r.stat) return `<span class="plainval">${v}</span>`;
     return v === null ? '<span class="nil">–</span>' : statButton(team, null, r.stat, r.show ? r.show(v) : String(v), r.name);
   };
   $("compare").innerHTML =
@@ -743,7 +745,7 @@ function renderShotMap() {
   const set = Number($("map-set").value);
   const inScope = (e) => (team === "all" || e.team === team) && (!player || e.player === player) && (!set || e.set_number === set);
 
-  const pick = { skill, team, player, set };
+  const pick = { skill, team, player, set, outcome: $("map-result").value };
   $("court").innerHTML = courtSvg(s, { ...pick, activeId: state.now });
   const shots = shotsFor(s, pick);
   const grouped = shots.length > ROUTE_THRESHOLD;
@@ -753,11 +755,12 @@ function renderShotMap() {
   ).length;
   const outcomes = (mark) =>
     [["scores", "Scored"], ["play", "Stayed in play"], ["error", "Error or blocked"]]
+      .filter(([o]) => !pick.outcome || o === pick.outcome)
       .map(([o, l]) => `<span>${mark ? icon(OUTCOME_ICON[o]) : ""}${l} <b class="num">${tally(o)}</b></span>`)
       .join("");
   const missing = untracked ? `<span>${plural(untracked, "shot")} without zones not shown</span>` : "";
   $("map-key").innerHTML = grouped
-    ? `<span>Thicker lines carry more shots. The five busiest show their count; press any line to watch it.</span>${outcomes(false)}${missing}`
+    ? `<span>Thicker lines carry more shots. The five busiest show their count; press any line to watch it.</span>${outcomes(Boolean(pick.outcome))}${missing}`
     : shots.length
     ? `<span><i class="dot"></i>${escapeHtml(s.team_a.short_code)}</span><span><i class="dot team_b"></i>${escapeHtml(s.team_b.short_code)}</span>
        ${outcomes(true)}${missing}`
@@ -866,6 +869,17 @@ function renderReport() {
   const s = state.session;
   const t = s.tactical_summary || {};
   $("report-headline").textContent = t.headline || "No scouting notes for this match";
+  const row = [
+    ["sideouts", "Sideout", (l) => (l.sideout_opportunities ? `${Math.round(l.sideout_pct)}%` : "–")],
+    ["hitting_pct", "Hitting", (l) => formatHitting(l.hitting_pct, l.attack_attempts)],
+    ["pass_rating", "Passing", (l) => (l.receptions ? l.pass_rating.toFixed(2) : "–")],
+    ["aces", "Aces", (l) => String(l.aces)],
+    ["unforced_errors", "Unforced errors", (l) => String(l.unforced_errors_committed)],
+  ];
+  $("report-stats").innerHTML = `<table class="plain"><caption class="sr-only">Key stats. Press a number to watch the contacts behind it.</caption><thead><tr><th scope="col"><span class="sr-only">Team</span></th>${row.map(([, l]) => `<th scope="col">${l}</th>`).join("")}</tr></thead><tbody>${TEAMS.map(
+    (t2) => `<tr><th scope="row"><i class="dot ${t2}"></i> ${escapeHtml(s[t2].short_code)}</th>${row.map(([stat, l, read]) => `<td>${statButton(t2, null, stat, read(s[`stats_${t2}`]), l)}</td>`).join("")}</tr>`
+  ).join("")}</tbody></table>`;
+  syncStatButtons();
   $("report-a").innerHTML = `<i class="dot"></i>What ${escapeHtml(s.team_a.name)} did well`;
   $("report-b").innerHTML = `<i class="dot team_b"></i>What ${escapeHtml(s.team_b.name)} did well`;
   const list = (id, items) => {
@@ -903,6 +917,9 @@ function showView(view) {
     tab.tabIndex = v === view ? 0 : -1;
     if ($(`view-${v}`)) $(`view-${v}`).hidden = v !== view;
   }
+  const bar = document.querySelector(".tabs");
+  const tab = $(`tab-${view}`);
+  bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
   if (changed) $("analysis").scrollTop = 0;
   VIEW_RENDER[view]();
   markCurrent();
@@ -925,6 +942,7 @@ function openSession(session) {
     // A full match is only readable one team at a time.
     $("map-team").value = shotsFor(session).length > ROUTE_THRESHOLD ? "team_a" : "all";
     $("map-player").value = "";
+    $("map-result").value = "";
     $("map-set").value = "0";
     closeEditor();
   }
@@ -1096,6 +1114,21 @@ async function withBusy(button, label, work) {
 
 /* ---------- Analysis jobs ---------- */
 
+// The server reports in its own terms; say it in a coach's.
+function stageText(stage = "") {
+  if (/upload/i.test(stage)) return "Uploading your video.";
+  if (/index/i.test(stage)) return "Getting the film ready.";
+  if (/saving|complete/i.test(stage)) return "Saving tags and stats.";
+  return "Watching the match and tagging contacts.";
+}
+function jobErrorText(raw = "") {
+  if (/timed? ?out|deadline/i.test(raw)) return "It took too long. Try again with a shorter clip.";
+  if (/quota|429|exhausted|rate limit/i.test(raw)) return "The Gemini key has reached its limit. Wait a while, or use another key.";
+  if (/api.?key|401|403|permission|unauthenticated/i.test(raw)) return "Google refused the Gemini key or the video. Check the key is on a paid tier and the video is public.";
+  if (/private|unavailable|not found|404|unsupported|processing failed/i.test(raw)) return "The video could not be opened. Check that it is public and plays normally.";
+  return "Something went wrong while watching the film. Try again, or try a shorter clip.";
+}
+
 function pollJob(jobId) {
   clearInterval(state.jobPollTimer);
   $("btn-run").disabled = true;
@@ -1120,9 +1153,10 @@ function pollJob(jobId) {
         showView("film");
       } else if (job.status === "failed") {
         finish();
-        notify("The match could not be analyzed.", { detail: job.error || "Try again, or try a shorter clip.", kind: "error" });
+        console.error("Analysis failed:", job.error);
+        notify("The match could not be analyzed.", { detail: jobErrorText(job.error || ""), kind: "error" });
       } else {
-        notify("Analyzing your match.", { detail: job.stage || "", time: formatClock(job.elapsed_seconds || 0) });
+        notify("Analyzing your match.", { detail: stageText(job.stage), time: formatClock(job.elapsed_seconds || 0) });
       }
     } catch (_) {
       // One dropped request is not a failed job.
@@ -1145,7 +1179,8 @@ const isYouTubeUrl = (raw) => {
 
 async function submitAnalysis() {
   const source = document.querySelector('input[name="source"]:checked').value;
-  const url = $("in-url").value.trim();
+  const typed = $("in-url").value.trim();
+  const url = typed && !/^https?:/i.test(typed) ? `https://${typed}` : typed;
   $("in-url").removeAttribute("aria-invalid");
   if (source === "youtube" && !isYouTubeUrl(url)) {
     $("in-url").setAttribute("aria-invalid", "true");
@@ -1305,6 +1340,10 @@ function bindFilm() {
   video.addEventListener("click", togglePlay);
   video.addEventListener("error", () => {
     if (video.getAttribute("src")) $("video-error").hidden = false;
+    $("video-error").textContent =
+      state.session.source_type === "upload"
+        ? "This uploaded film is no longer on the server. Its tags and stats are still here."
+        : "This film could not be loaded. Its tags and stats are still here.";
   });
 
   $("btn-play").addEventListener("click", togglePlay);
@@ -1478,7 +1517,7 @@ function bindAnalysis() {
         clearFocus();
         return true;
       }
-      const pick = { skill: $("map-skill").value, team: $("map-team").value, player: $("map-player").value, set: Number($("map-set").value) };
+      const pick = { skill: $("map-skill").value, team: $("map-team").value, player: $("map-player").value, set: Number($("map-set").value), outcome: $("map-result").value };
       const r = routesFor(state.session, pick).find((x) => x.key === route.dataset.route);
       if (r) focusPlays({ route: r.key, plays: r.plays, title: `${pick.player || codeOf(r.team)}, zone ${r.from} to ${r.to}: ${r.plays.length} ${r.action === "serve" ? "serves" : "attacks"}` });
       return true;
@@ -1499,6 +1538,7 @@ function bindAnalysis() {
   $("map-team").addEventListener("change", renderShotMap);
   $("map-player").addEventListener("change", renderShotMap);
   $("map-set").addEventListener("change", renderShotMap);
+  $("map-result").addEventListener("change", renderShotMap);
 
   let width = 0;
   new ResizeObserver(([entry]) => {

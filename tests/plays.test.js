@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { getDemoSession, enrichSessionWithStats } = require("../src/volleyball");
-const { playsFor, formatHitting, shotsFor, courtSvg, outcomeOf } = require("../src/plays");
+const { playsFor, formatHitting, shotsFor, routesFor, ROUTE_THRESHOLD, courtSvg, outcomeOf } = require("../src/plays");
 
 const FIELD = { points: ["earned_points", "points_contributed"] };
 const COUNTS = [
@@ -59,4 +59,21 @@ test("court draws one shot per zoned attack and escapes names", () => {
   s.events[3].player = '"><script>';
   assert.ok(!courtSvg(s).includes("<script>"));
   assert.equal(outcomeOf({ result: "blocked" }), "error");
+});
+
+test("a busy court groups shots into routes without losing any", () => {
+  const demo = getDemoSession();
+  const events = Array.from({ length: 6 }, (_, i) =>
+    demo.events.map((e) => ({ ...e, id: `${e.id}-${i}`, set_number: 1 + (i % 2), timestamp_seconds: e.timestamp_seconds + i * 60 }))
+  ).flat();
+  const s = { ...demo, events };
+  const shots = shotsFor(s, { skill: "attack" });
+  assert.ok(shots.length > ROUTE_THRESHOLD);
+  const routes = routesFor(s, { skill: "attack" });
+  assert.equal(routes.reduce((n, r) => n + r.plays.length, 0), shots.length);
+  for (const r of routes) assert.equal(r.scores + r.play + r.error, r.plays.length);
+  assert.equal(shotsFor(s, { skill: "attack", set: 1 }).length, shots.length / 2);
+  assert.ok(shotsFor(s, { skill: "attack", team: "team_a", player: "#7 OPP" }).every((x) => x.ev.player === "#7 OPP"));
+  assert.match(courtSvg(s, { skill: "attack" }), /class="route /);
+  assert.doesNotMatch(courtSvg(demo, { skill: "attack" }), /class="route /);
 });

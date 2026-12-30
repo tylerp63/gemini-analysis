@@ -186,6 +186,7 @@
             <select id="map-skill" class="select small" aria-label="Skill"><option value="attack">Attacks</option><option value="serve">Serves</option><option value="all">Attacks and serves</option></select>
             <select id="map-team" class="select small" aria-label="Team"><option value="all">Both teams</option><option value="team_a"></option><option value="team_b"></option></select>
             <select id="map-player" class="select small" aria-label="Player"></select>
+            <select id="map-result" class="select small" aria-label="Result"><option value="">Any result</option><option value="scores">Scored</option><option value="play">Stayed in play</option><option value="error">Errors</option></select>
             <select id="map-set" class="select small" aria-label="Set"></select>
           </div>
         </div>
@@ -203,6 +204,7 @@
 
       <section id="view-report" role="tabpanel" aria-labelledby="tab-report" class="report" hidden>
         <h2 id="report-headline"></h2>
+        <div id="report-stats" class="report-stats"></div>
         <div class="report-cols">
           <div><h3 id="report-a"></h3><ul id="report-list-a"></ul></div>
           <div><h3 id="report-b"></h3><ul id="report-list-b"></ul></div>
@@ -230,7 +232,7 @@
         </div>
         <div class="field" id="pane-upload" hidden>
           <span class="label" id="drop-label">Match video</span>
-          <label class="drop" id="drop"><input id="in-file" type="file" class="sr-only" accept="video/mp4,video/quicktime,video/webm,video/*" aria-labelledby="drop-label drop-name" /><b id="drop-name">Choose a video, or drop it here</b><span class="hint">MP4, MOV or WebM</span></label>
+          <label class="drop" id="drop"><input id="in-file" type="file" class="sr-only" accept="video/mp4,video/quicktime,video/webm,video/*" aria-labelledby="drop-label drop-name" /><b id="drop-name">Choose a video, or drop it here</b><span class="hint">MP4, MOV or WebM, up to 512 MB. Keep your original: the copy here is temporary.</span></label>
         </div>
         <div class="row">
           <div class="field"><label for="in-start">Start at</label><input id="in-start" class="input num" type="text" placeholder="00:00" autocomplete="off" /></div>

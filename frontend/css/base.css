@@ -140,7 +140,7 @@ video, svg, img { display: block; }
 .court .front { fill: #fbe9de; }
 .court .lines { fill: none; stroke: #c98a66; stroke-width: 2.5; }
 .court .net { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
-.court .zone { fill: #8a5434; font-size: 15px; font-weight: 600; text-anchor: middle; }
+.court .zone { fill: #8a5434; font-size: 15px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: #fcf1ea; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 .court .side { fill: var(--ink); font-size: 14px; font-weight: 700; }
 .court .side.end { text-anchor: end; }
 .shot { --c: var(--team-a); outline: none; }
@@ -163,6 +163,12 @@ video, svg, img { display: block; }
 .route.team_b .path { stroke: var(--team-b); }
 .route .hit { stroke: transparent; stroke-width: 20; }
 .route:hover .path, .route:focus-visible .path, .route.is-on .path { opacity: 1; stroke: var(--brand); }
+.route .tip, .route .cross, .route .ring { --c: var(--team-a); stroke: var(--c); }
+.route.team_b :is(.tip, .cross, .ring) { --c: var(--team-b); }
+.route .tip { fill: var(--c); }
+.route .ring { fill: #fcf1ea; stroke-width: 2.5; }
+.route .cross { fill: none; stroke-width: 3; stroke-linecap: round; }
+.route.error .path { stroke-dasharray: 4 14; }
 .court .count { pointer-events: none; }
 .court .count circle { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
 .court .count text { fill: var(--ink); font-size: 14px; font-weight: 700; text-anchor: middle; font-variant-numeric: tabular-nums; }
