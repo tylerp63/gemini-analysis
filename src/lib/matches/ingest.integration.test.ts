@@ -233,7 +233,6 @@ describe.skipIf(!BIN)("ingest routes on Postgres and PostgREST", () => {
       vi.stubEnv(name, value);
     }
     r2 = fakeR2();
-    h.callback = (request) => callbackRoute.POST(request, { params: Promise.resolve({}) });
   }, 60_000);
   afterAll(() => h?.stop());
 

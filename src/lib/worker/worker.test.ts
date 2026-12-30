@@ -6,7 +6,10 @@ import {
   WORKER_TIMESTAMP_HEADER,
 } from "@/lib/contracts";
 import { dispatchJob, signedHeaders, verifySignature } from ".";
-import { mockAnalysisResult } from "./mock";
+import { mockAnalysisResult, runMockJob } from "./mock";
+
+const applied = vi.hoisted(() => vi.fn<(callback: { type: string }) => Promise<boolean>>());
+vi.mock("@/lib/matches/callback", () => ({ applyCallback: applied }));
 
 const SECRET = "s".repeat(40);
 const NOW = 1_800_000_000;
@@ -100,5 +103,27 @@ describe("mockAnalysisResult", () => {
     expect(result.events.every((event) => event.t >= 100 && event.t <= 120)).toBe(true);
     expect(result.title).toMatch(/simulated/i);
     expect(result.tactical_summary?.match_notes).toMatch(/not an analysis of your video/);
+  });
+});
+
+describe("runMockJob", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("reports through the real callback route without a network request", async () => {
+    // A preview site is behind Vercel's login, so it cannot call its own address.
+    const network = vi.fn();
+    vi.stubGlobal("fetch", network);
+    vi.stubEnv("WORKER_MODE", "mock");
+    vi.stubEnv("WORKER_SHARED_SECRET", SECRET);
+    applied.mockResolvedValue(true);
+    await runMockJob(DISPATCH, SECRET, 0);
+    expect(applied.mock.calls.map(([callback]) => callback.type)).toEqual([
+      ...Array<string>(6).fill("progress"),
+      "completed",
+    ]);
+    expect(network).not.toHaveBeenCalled();
   });
 });

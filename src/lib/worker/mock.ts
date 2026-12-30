@@ -16,7 +16,7 @@ import { signedHeaders } from "./signature";
 
 /**
  * The simulated worker for local work and tests. It sends the hand-written sample through the real callback
- * route. The match is stored with `is_simulated`, and screens must label it. `workerMode()` refuses to use it
+ * route, without a network request, so it also works on a preview site behind Vercel's login. The match is stored with `is_simulated`, and screens must label it. `workerMode()` refuses to use it
  * in production.
  */
 
@@ -25,8 +25,10 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function send(url: string, secret: string, callback: WorkerCallback): Promise<void> {
   const body = JSON.stringify(callback);
-  const response = await fetch(url, { method: "POST", body, headers: signedHeaders(secret, body) });
-  await response.body?.cancel();
+  // Loaded late, because the route itself depends on this folder.
+  const { POST } = await import("@/app/api/worker/callback/route");
+  const request = new Request(url, { method: "POST", body, headers: signedHeaders(secret, body) });
+  const response = await POST(request, { params: Promise.resolve({}) });
   if (!response.ok) throw new Error(`The callback route answered ${response.status}.`);
 }
 
@@ -57,7 +59,8 @@ export function mockAnalysisResult(
 async function storeSampleVideo(key: string): Promise<string | null> {
   try {
     const response = await fetch(`${appUrl()}${SAMPLE_VIDEO_URL}`);
-    if (!response.ok) return null;
+    // A login page also answers 200.
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("video/")) return null;
     await putObject(key, new Uint8Array(await response.arrayBuffer()), "video/mp4");
     return key;
   } catch (error) {

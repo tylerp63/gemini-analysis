@@ -48,8 +48,6 @@ export interface Harness {
   failPaths: RegExp | null;
   /** Runs before a database request is passed on, to act between two steps of the code under test. */
   before: ((method: string, path: string) => Promise<void>) | null;
-  /** Called for POST /api/worker/callback. */
-  callback: ((request: Request) => Promise<Response>) | null;
   sql<R extends QueryResultRow>(text: string, params?: unknown[]): Promise<R[]>;
   createUser(options?: { onboarded?: boolean }): Promise<string>;
   stop(): Promise<void>;
@@ -87,7 +85,6 @@ export async function startHarness(postgrestBin: string): Promise<Harness> {
     workerStatus: 202,
     failPaths: null,
     before: null,
-    callback: null,
     async sql<R extends QueryResultRow>(text: string, params: unknown[] = []) {
       return (await pool.query<R>(text, params)).rows;
     },
@@ -142,16 +139,8 @@ export async function startHarness(postgrestBin: string): Promise<Harness> {
       } else if (path === "/worker") {
         harness.dispatches.push({ body: body.toString(), headers });
         result = new Response(null, { status: harness.workerStatus });
-      } else if (path === "/api/worker/callback" && harness.callback) {
-        result = await harness.callback(
-          new Request(harness.url + path, {
-            method: "POST",
-            headers,
-            body: new Uint8Array(body),
-          }),
-        );
       } else if (path.startsWith("/sample/")) {
-        result = new Response("sample video bytes");
+        result = new Response("sample video bytes", { headers: { "Content-Type": "video/mp4" } });
       } else {
         result = new Response(null, { status: 404 });
       }
